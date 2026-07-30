@@ -754,30 +754,6 @@ const SingleCell: React.FC<{
         </Grid>
       )}
     </Grid>
-    <Box sx={{ mt: 6, border: "2px dashed red", height: "700px" }}>
-      <Typography variant="h6" gutterBottom>
-        DEBUG: Dummy TwoPaneLayout (for height comparison)
-      </Typography>
-      <TwoPaneLayout
-        direction={{ xs: "column", md: "row" }}
-        // rowHeight="700px"
-        TableComponent={
-          <Box sx={{ height: "100%", background: "#eee" }}>
-            Dummy Table
-          </Box>
-        }
-        plots={[
-          {
-            tabTitle: "Dummy Plot",
-            plotComponent: (
-              <Box sx={{ height: "100%", background: "#ccc" }}>
-                Dummy Plot
-              </Box>
-            ),
-          },
-        ]}
-      />
-    </Box>
     </>
   );
 };
