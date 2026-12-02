@@ -1,17 +1,17 @@
-import React, { useState, useMemo } from "react";
-import { GridProps, Divider } from "@mui/material";
-import Grid from "@mui/material/Unstable_Grid2";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+﻿import React, { useState, useMemo } from "react";
+import { Divider, Typography } from "@mui/material";
+import Grid from "@mui/material/Grid";
+
 import { useParams, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Tabs from "@mui/material/Tabs";
+import Tab from "@mui/material/Tab";
 import GwasPage from "./GwasPage";
 import { gql, useQuery } from "@apollo/client";
 import EGeneTable from "./EGeneTable";
 import RegulatoryElements from "./RegulatoryElements";
 
 import { CAQTL } from "./caQTL";
-import { StyledTab } from "../../Portals/styles";
 
 export const CAQTL_QUERY = gql`
   query caqtls($snpid: String!) {
@@ -136,7 +136,7 @@ type QueryResponse = {
 
 export function expandCoordinates(
   coordinates: GenomicRange,
-  l = 20000
+  l = 20000,
 ): GenomicRange {
   return {
     chromosome: coordinates.chromosome,
@@ -154,6 +154,7 @@ const SNPDetails: React.FC = () => {
     variables: {
       snpid,
     },
+    context: { clientName: "staging" },
   });
 
   const { chromosome, start, end } = state
@@ -165,11 +166,11 @@ const SNPDetails: React.FC = () => {
       start: parseInt(start),
       end: parseInt(end),
     }),
-    [chromosome, start, end]
+    [chromosome, start, end],
   );
   const expandedCoordinates = useMemo(
     () => expandCoordinates(coordinates, 25000),
-    [coordinates]
+    [coordinates],
   );
 
   const handleTabChange = (_: any, newTabIndex: number) => {
@@ -183,6 +184,10 @@ const SNPDetails: React.FC = () => {
       id: snpid,
       ...expandedCoordinates,
     },
+    skip:
+      !coordinates.chromosome ||
+      Number.isNaN(coordinates.start) ||
+      Number.isNaN(coordinates.end),
     context: {
       clientName: "psychscreen",
     },
@@ -197,18 +202,16 @@ const SNPDetails: React.FC = () => {
       mr={"auto"}
       maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
     >
-      <Grid xs={12}>
-        <Typography type="headline" size="large">
-          SNP details: {snpid}
-        </Typography>
+      <Grid size={12}>
+        <Typography variant="h4">SNP details: {snpid}</Typography>
       </Grid>
-      <Grid xs={12}>
+      <Grid size={12}>
         <Box>
           <Tabs value={tabIndex} onChange={handleTabChange}>
-            <StyledTab label="eGenes" />
-            <StyledTab label="caQTL" />
-            <StyledTab label="Regulatory Elements" />
-            <StyledTab label="GWAS" />
+            <Tab label="eGenes" />
+            <Tab label="caQTL" />
+            <Tab label="Regulatory Elements" />
+            <Tab label="GWAS" />
           </Tabs>
           <Divider />
         </Box>

@@ -1,42 +1,53 @@
-import React, { useState, useEffect } from "react";
+import {
+  GenomeBrowserView,
+  BROWSER_PAGE_MAX_WIDTH,
+  PORTAL_CONTENT_MAX_WIDTH,
+  SINGLE_CELL_ATAC_DEFAULT_TRACK_IDS,
+  SINGLE_CELL_GRN_DEFAULT_TRACK_IDS,
+  SINGLE_CELL_QTL_DEFAULT_TRACK_IDS,
+  createSingleCellBrowserSession,
+} from "../../../genome-browser";
+import React, { useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import { Divider, Box, Tabs } from "@mui/material";
-import Grid from "@mui/material/Unstable_Grid2";
+
+import { Divider, Box, Tabs, Tab, Typography } from "@mui/material";
+import Grid from "@mui/material/Grid";
 import { CelltypeAutoComplete } from "./CelltypeAutoComplete";
 
-import { diseaseCT, GRN_cellType_Cards, Qtl_Celltype_Cards } from "./consts";
-import SingleCellBrowser from "./SingleCellBrowser";
+import { diseaseCT } from "./consts";
 import SingleCelldegCelltypeDotplot from "./SingleCelldegCelltypeDotplot";
-import { StyledTab } from "../styles";
-import { ATACTRACKS } from "./AtacSeaPeaksTrackModal";
-type GenomicRange = {
-  chromosome?: string;
-  start: number;
-  end: number;
+import type { GenomicRegion } from "@weng-lab/genomebrowser";
+import type { SelectChangeEvent } from "@mui/material/Select";
+
+const SINGLE_CELL_BROWSER_REGION: GenomicRegion = {
+  chromosome: "chr11",
+  start: 6_192_271,
+  end: 6_680_547,
 };
+
 const SingleCellCellTypeDetails: React.FC = () => {
   const { celltype } = useParams();
 
-  const handleChange = (event) => {
+  const handleChange = (event: SelectChangeEvent) => {
     setDataset(event.target.value);
   };
-  const [coordinates, setCoordinates] = useState<GenomicRange>({
-    chromosome: "chr11",
-    start: 6192271,
-    end: 6680547,
-  });
-  const [tabIndex, setTabIndex] = useState(0);
+  const [tabIndex, setTabIndex] = React.useState(0);
+  const [session] = React.useState(() =>
+    createSingleCellBrowserSession(SINGLE_CELL_BROWSER_REGION),
+  );
 
-  useEffect(() => {
-    setTabIndex(0);
-  }, []);
+  const [grnSession] = React.useState(() =>
+    createSingleCellBrowserSession(SINGLE_CELL_BROWSER_REGION),
+  );
+  const [qtlSession] = React.useState(() =>
+    createSingleCellBrowserSession(SINGLE_CELL_BROWSER_REGION),
+  );
 
-  const handleTabChange = (_: any, newTabIndex: number) => {
+  const handleTabChange = (_: React.SyntheticEvent, newTabIndex: number) => {
     setTabIndex(newTabIndex);
   };
 
-  let degDiseases: string[] = [];
+  const degDiseases: string[] = [];
   if (
     diseaseCT["ASD"].find((d) => d.cardLabel === celltype?.replace(" or ", "/"))
   )
@@ -47,19 +58,19 @@ const SingleCellCellTypeDetails: React.FC = () => {
     degDiseases.push("Age");
   if (
     diseaseCT["Bipolar_Disorder"].find(
-      (d) => d.cardLabel === celltype?.replace(" or ", "/")
+      (d) => d.cardLabel === celltype?.replace(" or ", "/"),
     )
   )
     degDiseases.push("Bipolar Disorder");
   if (
     diseaseCT["Schizophrenia"].find(
-      (d) => d.cardLabel === celltype?.replace(" or ", "/")
+      (d) => d.cardLabel === celltype?.replace(" or ", "/"),
     )
   )
     degDiseases.push("Schizophrenia");
 
   const [dataset, setDataset] = React.useState(
-    (degDiseases && degDiseases[0]) || null
+    (degDiseases && degDiseases[0]) || null,
   );
 
   useEffect(() => {
@@ -74,12 +85,11 @@ const SingleCellCellTypeDetails: React.FC = () => {
       mb={8}
       ml={"auto"}
       mr={"auto"}
-      maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
+      width="100%"
     >
-      <Grid xs={12}>
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Typography
-          type="headline"
-          size="large"
+          variant="h4"
           style={{ marginTop: "1em", marginBottom: "0.2em" }}
         >
           Celltype Details:{" "}
@@ -105,13 +115,13 @@ const SingleCellCellTypeDetails: React.FC = () => {
             Switch to another celltype:
           </span>
           <CelltypeAutoComplete
-            navigateto="/psychscreen/single-cell/celltype/"
+            navigateto="/single-cell/celltype/"
             gridsize={3.5}
           />
         </div>
       </Grid>
-      <Grid xs={12}>
-        <Box>
+      <Grid size={12}>
+        <Box sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
           <Tabs
             value={tabIndex}
             onChange={handleTabChange}
@@ -119,60 +129,77 @@ const SingleCellCellTypeDetails: React.FC = () => {
             scrollButtons="auto"
             allowScrollButtonsMobile
           >
-            <StyledTab label="scATAC-Seq Peaks" tabIndex={0} />
-            <StyledTab label="Gene Regulatory Networks" tabIndex={1} />
-            <StyledTab label="eQTLs" tabIndex={2} />
-            <StyledTab label="Differential Gene Expression" tabIndex={3} />
+            <Tab label="scATAC-Seq Peaks " tabIndex={0} />
+            <Tab label="Differential Gene Expression" tabIndex={1} />
+            <Tab label="Gene Regulatory Networks" tabIndex={2} />
+            <Tab label="eQTL Interactions" tabIndex={3} />
           </Tabs>
           <Divider />
         </Box>
-        {tabIndex === 0 && celltype && (
-          <SingleCellBrowser coordinates={coordinates} atactracks />
-        )}
-        {tabIndex == 1 &&
-          (GRN_cellType_Cards.find(
-            (c) => c.cardLabel === celltype?.replace(" or ", "/")
-          ) ? (
-            <SingleCellBrowser coordinates={coordinates} grntracks />
-          ) : (
-            <>
-              <br />
-              {"No data available for " + celltype?.replace(" or ", "/")}
-            </>
-          ))}
-        {tabIndex == 2 &&
-          (Qtl_Celltype_Cards.find(
-            (c) => c.cardLabel === celltype?.replace(" or ", "/")
-          ) ? (
-            <SingleCellBrowser coordinates={coordinates} qtltracks />
-          ) : (
-            <>
-              <br />
-              {"No data available for " + celltype?.replace(" or ", "/")}
-            </>
-          ))}
-        {tabIndex == 3 && degDiseases && degDiseases.length == 0 && (
-          <>
-            <br />{" "}
-            {"No data diff. expressed genes available for " +
-              celltype?.replace(" or ", "/")}{" "}
-          </>
-        )}
-        {tabIndex == 3 && degDiseases.length > 0 && dataset && (
-          <SingleCelldegCelltypeDotplot
-            disease={dataset}
-            dataset={dataset}
-            degDiseases={degDiseases}
-            handleChange={handleChange}
-            celltype={
-              diseaseCT[
-                dataset === "Autism Specturm Disorder"
-                  ? "ASD"
-                  : dataset.replace(" ", "_")
-              ].find((d) => d.cardLabel === celltype?.replace(" or ", "/"))?.val
-            }
+        <Box
+          sx={{
+            display: tabIndex === 0 ? "block" : "none",
+            maxWidth: BROWSER_PAGE_MAX_WIDTH,
+            mx: "auto",
+          }}
+        >
+          <GenomeBrowserView
+            browserStore={session.browserStore}
+            trackStore={session.trackStore}
+            defaultTrackIds={SINGLE_CELL_ATAC_DEFAULT_TRACK_IDS}
           />
-        )}
+        </Box>
+        <Box
+          sx={{
+            display: tabIndex === 2 ? "block" : "none",
+            maxWidth: BROWSER_PAGE_MAX_WIDTH,
+            mx: "auto",
+          }}
+        >
+          <GenomeBrowserView
+            browserStore={grnSession.browserStore}
+            trackStore={grnSession.trackStore}
+            defaultTrackIds={SINGLE_CELL_GRN_DEFAULT_TRACK_IDS}
+          />
+        </Box>
+        <Box
+          sx={{
+            display: tabIndex === 3 ? "block" : "none",
+            maxWidth: BROWSER_PAGE_MAX_WIDTH,
+            mx: "auto",
+          }}
+        >
+          <GenomeBrowserView
+            browserStore={qtlSession.browserStore}
+            trackStore={qtlSession.trackStore}
+            defaultTrackIds={SINGLE_CELL_QTL_DEFAULT_TRACK_IDS}
+          />
+        </Box>
+        <Box sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
+          {tabIndex == 1 && degDiseases && degDiseases.length == 0 && (
+            <>
+              <br />{" "}
+              {"No data diff. expressed genes available for " +
+                celltype?.replace(" or ", "/")}{" "}
+            </>
+          )}
+          {tabIndex == 1 && degDiseases.length > 0 && dataset && (
+            <SingleCelldegCelltypeDotplot
+              disease={dataset}
+              dataset={dataset}
+              degDiseases={degDiseases}
+              handleChange={handleChange}
+              celltype={
+                diseaseCT[
+                  dataset === "Autism Specturm Disorder"
+                    ? "ASD"
+                    : dataset.replace(" ", "_")
+                ].find((d) => d.cardLabel === celltype?.replace(" or ", "/"))
+                  ?.val
+              }
+            />
+          )}
+        </Box>
       </Grid>
     </Grid>
   );

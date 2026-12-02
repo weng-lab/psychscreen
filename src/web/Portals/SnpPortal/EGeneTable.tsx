@@ -1,11 +1,11 @@
 import { gql, useQuery } from "@apollo/client";
+import { Typography } from "@mui/material";
 import { associateBy } from "queryz";
 import React, { useMemo } from "react";
 import { EGene } from "./SNPDetails";
 import CircularProgress from "@mui/material/CircularProgress";
-import { DataTable } from "@weng-lab/psychscreen-ui-components";
-import { Typography as MUITypography } from "@mui/material";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+import { Table, TableColDef } from "@weng-lab/ui-components";
+
 import { useNavigate } from "react-router-dom";
 import { toScientificNotation } from "../DiseaseTraitPortal/utils";
 const QUERY = gql`
@@ -69,15 +69,140 @@ const TRANSCRIPT_NAME_QUERY = gql`
     }
   }
 `;
+
+const qtlsigColumns: TableColDef[] = [
+  {
+    field: "geneid",
+    headerName: "Gene ID",
+    renderCell: (params) =>
+      params.row.qtltype === "eQTL" ? (
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href={`/gene/${params.value}`}
+          style={{ color: "#0000EE" }}
+        >
+          <i>{params.value}</i>
+        </a>
+      ) : (
+        params.value
+      ),
+  },
+  { field: "dist", headerName: "Distance", type: "number" },
+  {
+    field: "slope",
+    headerName: "Slope",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "fdr",
+    headerName: "FDR",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "npval",
+    headerName: "P",
+    type: "number",
+    renderHeader: () => (
+      <Typography>
+        <i>P</i>
+      </Typography>
+    ),
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  { field: "qtltype", headerName: "Type" },
+];
+
+const deconqtlColumns: TableColDef[] = [
+  { field: "geneid", headerName: "Gene ID" },
+  {
+    field: "slope",
+    headerName: "Slope",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "nom_val",
+    headerName: "eQTL nominal P",
+    type: "number",
+    renderHeader: () => (
+      <Typography>
+        eQTL nominal <i>P</i>
+      </Typography>
+    ),
+    valueFormatter: (value: number) => toScientificNotation(value, 2),
+  },
+  {
+    field: "adj_beta_pval",
+    headerName: "Adjusted beta pvalue",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "r_squared",
+    headerName: "R Squared",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "coordinates",
+    headerName: "Coordinates",
+    valueGetter: (_, row) =>
+      `chr${row.snp_chrom}:${row.snp_start.toLocaleString()}`,
+  },
+  { field: "celltype", headerName: "Cell Type" },
+];
+
+const egenesColumns: TableColDef[] = [
+  {
+    field: "name",
+    headerName: "Gene",
+    renderCell: (params) => (
+      <a
+        target="_blank"
+        rel="noopener noreferrer"
+        href={`/gene/${params.value}`}
+        style={{ color: "#0000EE" }}
+      >
+        <i>{params.value}</i>
+      </a>
+    ),
+  },
+  {
+    field: "nominal_pval",
+    headerName: "p",
+    type: "number",
+    valueFormatter: (value: number) =>
+      value < 0.001 ? value.toExponential(2) : value.toFixed(2),
+  },
+  {
+    field: "fdr",
+    headerName: "FDR",
+    type: "number",
+    valueFormatter: (value: number) =>
+      value < 0.001 ? value.toExponential(2) : value.toFixed(2),
+  },
+  {
+    field: "slope",
+    headerName: "slope",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+];
+
 const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
   const navigate = useNavigate();
   const { data, loading } = useQuery<QueryResponse>(QUERY, {
     variables: { id: props.genes.map((x) => x.gene.split(".")[0]) },
+    context: { clientName: "staging" },
   });
   const { data: eqtlData, loading: eqtlLoading } = useQuery(DECONQTL_QUERY, {
     variables: {
       snpid: props.snp,
     },
+    context: { clientName: "staging" },
   });
 
   const { data: qtlsigassocData, loading: qtlsigassocLoading } = useQuery(
@@ -86,7 +211,8 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       variables: {
         snpid: props.snp,
       },
-    }
+      context: { clientName: "staging" },
+    },
   );
 
   const { data: geneNameData } = useQuery(GENE_NAME_QUERY, {
@@ -99,6 +225,7 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       assembly: "GRCh38",
     },
     skip: qtlsigassocLoading || !qtlsigassocData,
+    context: { clientName: "staging" },
   });
 
   const { data: transcriptNameData } = useQuery(TRANSCRIPT_NAME_QUERY, {
@@ -111,87 +238,8 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       assembly: "GRCh38",
     },
     skip: qtlsigassocLoading || !qtlsigassocData,
+    context: { clientName: "staging" },
   });
-
-  const qtlsigData = [
-    {
-      header: "Gene ID",
-      value: (x) => x.geneid,
-      render: (x) =>
-        x.qtltype === "eQTL" ? (
-          <a
-            target="_blank"
-            rel="noopener noreferrer"
-            href={`/psychscreen/gene/${x.geneid}`}
-          >
-            <i>{x.geneid}</i>
-          </a>
-        ) : (
-          x.geneid
-        ),
-    },
-    {
-      header: "Distance",
-      value: (x) => x.dist,
-    },
-    {
-      header: "Slope",
-      value: (x) => x.slope.toFixed(2),
-    },
-    {
-      header: "FDR",
-      value: (x) => x.fdr.toFixed(2),
-    },
-    {
-      header: "P",
-      HeaderRender: () => (
-        <MUITypography>
-          <i>P</i>
-        </MUITypography>
-      ),
-      value: (x) => x.npval.toFixed(2),
-    },
-    {
-      header: "Type",
-      value: (x) => x.qtltype,
-    },
-  ];
-
-  const deconqtlColumns = [
-    {
-      header: "Gene ID",
-      value: (x) => x.geneid,
-    },
-    {
-      header: "Slope",
-      value: (x) => x.slope.toFixed(2),
-    },
-    {
-      header: "eQTL nominal P",
-      HeaderRender: () => (
-        <MUITypography>
-          eQTL nominal <i>P</i>
-        </MUITypography>
-      ),
-      value: (x) => toScientificNotation(x.nom_val, 2),
-    },
-    {
-      header: "Adjusted beta pvalue",
-      value: (x) => x.adj_beta_pval.toFixed(2),
-    },
-    {
-      header: "R Squared",
-      value: (x) => x.r_squared.toFixed(2),
-    },
-    {
-      header: "Coordinates",
-      value: (x) => "chr" + x.snp_chrom + ":" + x.snp_start.toLocaleString(),
-    },
-    {
-      header: "Cell Type",
-      value: (x) => x.celltype,
-    },
-  ];
 
   const deconqtlData = eqtlData && eqtlData.deconqtlsQuery;
 
@@ -200,9 +248,9 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       associateBy(
         props.genes,
         (x) => x.gene,
-        (x) => x
+        (x) => x,
       ),
-    [props]
+    [props],
   );
   const genes = useMemo(
     () =>
@@ -210,60 +258,20 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
         data?.gene || [],
         (x) => x.id,
         (x) =>
-          ({ ...genemap.get(x.id.split(".")[0]), name: x.name } as EGene & {
+          ({ ...genemap.get(x.id.split(".")[0]), name: x.name }) as EGene & {
             name: string;
-          })
+          },
       ),
-    [data, genemap]
+    [data, genemap],
   );
 
-  const egenesColumns = [
-    {
-      header: "Gene",
-      value: (d) => d.name,
-      render: (d) => (
-        <a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={`/psychscreen/gene/${d.name}`}
-        >
-          <i>{d.name}</i>
-        </a>
-      ),
-    },
-    {
-      header: "p",
-      value: (d) => d.nominal_pval,
-      render: (d) => (
-        <span>
-          {" "}
-          {d.nominal_pval < 0.001
-            ? d.nominal_pval.toExponential(2)
-            : d.nominal_pval.toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      header: "FDR",
-      value: (d) => d.fdr,
-      render: (d) => (
-        <span>{d.fdr < 0.001 ? d.fdr.toExponential(2) : d.fdr.toFixed(2)}</span>
-      ),
-    },
-    {
-      header: "slope",
-      value: (d) => d.slope,
-      render: (d) => <span>{d.slope.toFixed(2)}</span>,
-    },
-  ];
   const egeneData =
     data && data.gene && [...genes.keys()].map((k) => genes.get(k)!);
 
   return loading || !egeneData || qtlsigassocLoading || eqtlLoading ? (
     <>
       <Typography
-        type="body"
-        size="large"
+        variant="body1"
         style={{
           display: "flex",
           alignItems: "center",
@@ -283,15 +291,20 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       {" "}
       {egeneData && egeneData.length > 0 ? (
         <>
-          <Typography type="title" size="large">
-            eGenes for {props.snp}:
-          </Typography>
+          <Typography variant="subtitle1">eGenes for {props.snp}:</Typography>
 
-          <DataTable columns={egenesColumns} rows={egeneData} />
+          <Table
+            label="eGenes"
+            columns={egenesColumns}
+            rows={egeneData}
+            getRowId={(row) => row.name}
+            divHeight={{ maxHeight: 750 }}
+            emptyTableFallback="No eGenes found"
+          />
         </>
       ) : (
         <>
-          <Typography type="title" size="large">
+          <Typography variant="subtitle1">
             {" "}
             No eGenes have been identified for this SNP.
           </Typography>
@@ -301,37 +314,50 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
       )}
       {deconqtlData && deconqtlData.length > 0 && (
         <>
-          <Typography type="title" size="large">
+          <Typography variant="subtitle1">
             {`The following decon-eQTLs have been identified for ${props.snp} by PsychENCODE:`}
           </Typography>
-          <DataTable rows={deconqtlData} columns={deconqtlColumns} />
+          <Table
+            label="Decon-eQTLs (PsychENCODE)"
+            rows={deconqtlData}
+            columns={deconqtlColumns}
+            getRowId={(row) => `${row.geneid}-${row.celltype}`}
+            divHeight={{ height: 750,maxHeight: 750 }}
+            emptyTableFallback="No decon-eQTLs found"
+          />
         </>
       )}
       <br />
       {qtlsigassocData && qtlsigassocData.qtlsigassocQuery.length > 0 && (
         <>
-          <Typography type="title" size="large">
+          <Typography variant="subtitle1">
             {`The following eQTLs/isoQTLs (Gandal lab) have been identified for ${props.snp} by PsychENCODE:`}
           </Typography>
-          <DataTable
-            columns={qtlsigData}
+          <Table
+            label="eQTLs/isoQTLs (Gandal Lab)"
+            columns={qtlsigColumns}
             rows={qtlsigassocData.qtlsigassocQuery.map((x) => {
               return {
                 ...x,
                 geneid: x.geneid.includes("ENSG")
                   ? (geneNameData &&
                       geneNameData.gene.find(
-                        (g) => g.id.split(".")[0] === x.geneid
+                        (g) => g.id.split(".")[0] === x.geneid,
                       )?.name) ||
                     x.geneid
                   : (transcriptNameData &&
                       transcriptNameData.transcript.find(
-                        (g) => g.id.split(".")[0] === x.geneid.split(".")[0]
+                        (g) => g.id.split(".")[0] === x.geneid.split(".")[0],
                       )?.name) ||
                     x.geneid,
               };
             })}
-            sortDescending
+            getRowId={(row) => `${row.geneid}-${row.qtltype}`}
+            initialState={{
+              sorting: { sortModel: [{ field: "geneid", sort: "desc" }] },
+            }}
+            divHeight={{ height: 750 }}
+            emptyTableFallback="No eQTLs/isoQTLs found"
           />
         </>
       )}

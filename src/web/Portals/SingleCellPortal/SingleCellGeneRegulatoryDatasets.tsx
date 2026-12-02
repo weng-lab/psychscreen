@@ -1,44 +1,45 @@
-import React, { useState } from "react";
-import { GridProps } from "@mui/material";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import { useParams } from "react-router-dom";
-import { Grid, Container } from "@mui/material";
-import { DataTable } from "@weng-lab/ts-ztable";
+﻿import React, { useState } from "react";
+import { Typography } from "@mui/material";
 
-const COLUMNS = [
+import { useParams } from "react-router-dom";
+import { Container } from "@mui/material";
+import Grid, { GridProps } from "@mui/material/Grid";
+import { Table, TableColDef } from "@weng-lab/ui-components";
+import { GridSortModel } from "@mui/x-data-grid-premium";
+
+type GeneRegulatoryRow = {
+  tf: string;
+  enhancer: string;
+  promoter: string;
+  tg: string;
+  edgeweight: number;
+  method: string;
+  correlation: number;
+  regulation: string;
+};
+
+const columns: TableColDef<GeneRegulatoryRow>[] = [
+  { field: "tf", headerName: "TF" },
+  { field: "enhancer", headerName: "Enhancer" },
+  { field: "promoter", headerName: "Promoter" },
+  { field: "tg", headerName: "TG" },
   {
-    header: "TF",
-    value: (row) => row.tf,
+    field: "edgeweight",
+    headerName: "Edge Weight",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
   },
+  { field: "method", headerName: "Method" },
   {
-    header: "Enhancer",
-    value: (row) => row.enhancer,
+    field: "correlation",
+    headerName: "Correlation",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
   },
-  {
-    header: "Promoter",
-    value: (row) => row.promoter,
-  },
-  {
-    header: "TG",
-    value: (row) => row.tg,
-  },
-  {
-    header: "Edge Weight",
-    value: (row) => row.edgeweight.toFixed(2),
-  },
-  {
-    header: "Method",
-    value: (row) => row.method,
-  },
-  {
-    header: "Correlation",
-    value: (row) => row.correlation.toFixed(2),
-  },
-  {
-    header: "Regulation",
-    value: (row) => row.regulation,
-  },
+  { field: "regulation", headerName: "Regulation" },
 ];
+
+const initialSort: GridSortModel = [{ field: "tg", sort: "desc" }];
 
 const SingleCellGeneRegulatoryDatasets: React.FC<GridProps> = (props) => {
   const { celltype } = useParams();
@@ -87,11 +88,9 @@ const SingleCellGeneRegulatoryDatasets: React.FC<GridProps> = (props) => {
       mr={"auto"}
       maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
     >
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Container>
-          <Typography
-            type="display"
-            size="medium"
+          <Typography variant="h2"
             style={{
               fontWeight: 700,
               fontSize: "36px",
@@ -104,10 +103,8 @@ const SingleCellGeneRegulatoryDatasets: React.FC<GridProps> = (props) => {
           </Typography>
           <br />
           {grn.length === 0 && (
-            <Grid xs={12}>
-              <Typography
-                type="body"
-                size="large"
+            <Grid size={12}>
+              <Typography variant="body1"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -122,13 +119,14 @@ const SingleCellGeneRegulatoryDatasets: React.FC<GridProps> = (props) => {
             </Grid>
           )}
           {grn && grn.length > 0 && (
-            <Grid xs={12}>
-              <DataTable
-                columns={COLUMNS}
+            <Grid size={12}>
+              <Table
+                columns={columns}
                 rows={grn}
-                itemsPerPage={20}
-                searchable
-                sortColumn={3}
+                initialState={{
+                  sorting: { sortModel: initialSort },
+                  pagination: { paginationModel: { pageSize: 20 } },
+                }}
               />
             </Grid>
           )}

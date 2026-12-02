@@ -1,82 +1,44 @@
+﻿"use client";
 import { gql, useQuery } from "@apollo/client";
 import {
+  Box,
   CircularProgress,
   Tabs,
   ToggleButton,
   ToggleButtonGroup,
-  Button as MUIButton,
+  Button,
   Stack,
   FormLabel,
-} from "@mui/material";
-
-import Grid from "@mui/material/Unstable_Grid2";
-import {
   Typography,
-  Button,
-  DataTable,
-} from "@weng-lab/psychscreen-ui-components";
-import { Chart, linearTransform, Scatter } from "jubilant-carnival";
-import React, { useMemo, useRef, useState } from "react";
-import DotPlot from "../SingleCellPortal/DotPlot";
-import { lower5, range, upper5 } from "./GTexUMAP";
-import { downloadSVGAsPNG } from "../../svgToPng";
-import { downloadSVG } from "./violin/utils";
-import { StyledButton, StyledToggleButton } from "../../Portals/styles";
+} from "@mui/material";
+import Grid from "@mui/material/Grid";
+import { linearTransform } from "jubilant-carnival";
+import {
+  Point,
+  ScatterPlot,
+  DownloadPlotHandle,
+  DotPlot,
+} from "@weng-lab/visualization";
+import { TwoPaneLayout } from "@weng-lab/ui-components";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import FormControl from "@mui/material/FormControl";
-import { Select as MUISelect } from "@mui/material";
-import { StyledTab } from "../../Portals/styles";
+import { Select as MUISelect, Tab } from "@mui/material";
 import { Download } from "@mui/icons-material";
-import { GENE_CELLTYPE_CARDS } from "../SingleCellPortal/consts";
+import { useTheme } from "@mui/material/styles";
+import SingleCellExpressionTable from "./SingleCellExpressionTable";
 
-const COLUMNS = [
-  {
-    header: "Cell type",
-    headerRender: () => {
-      return <b>Cell type</b>;
-    },
-    value: (row) =>
-      GENE_CELLTYPE_CARDS.find((c) => c.val === row.celltype)?.cardLabel ||
-      row.celltype,
-    render: (row) => {
-      let option =
-        GENE_CELLTYPE_CARDS.find((c) => c.val === row.celltype)?.cardLabel ||
-        row.celltype;
-      return (
-        <>
-          {option.includes("-expressing") ? (
-            <>
-              <i>{option.split("-expressing")[0]}</i>
-              <>
-                {" -expressing"}
-                {option.split("-expressing")[1]}
-              </>
-            </>
-          ) : (
-            option
-          )}
-        </>
-      );
-    },
-  },
-  {
-    header: "Fraction Cells Non-Zero",
-    headerRender: () => {
-      return <b>Fraction Cells Non-Zero</b>;
-    },
-    value: (row) => row.pctexp,
-    render: (row) => row.pctexp.toFixed(2),
-  },
-  {
-    header: "Average Expression",
-    headerRender: () => {
-      return <b>Average Expression</b>;
-    },
-    value: (row) => row.avgexp,
-    render: (row) => row.avgexp.toFixed(2),
-  },
-];
+// Band-aid: ScatterPlot's controls are absolutely positioned on the left of the container.
+// The square plot uses min(width, height), so we keep height < width to ensure the controls
+// don't overlap the plot. Measure the container width and cap height at width - CONTROLS_OFFSET.
+const CONTROLS_OFFSET = 65;
+
+type UMAPPointMetadata = {
+  cluster: string;
+  val: number;
+};
 
 export type SingleCellGeneQueryItem = {
   sampleid: string;
@@ -192,6 +154,7 @@ function useSingleCellGeneData(dataset: string, gene: string) {
       disease: dataset,
       featureKey: gene,
     },
+    context: { clientName: "staging" },
   });
 }
 
@@ -200,14 +163,8 @@ function useSingleCellUMAPData(dataset: string) {
     variables: {
       disease: dataset,
     },
+    context: { clientName: "staging" },
   });
-}
-
-function generateColors(n: number) {
-  const colors: string[] = [];
-  for (let i = 0; i < n; ++i)
-    colors.push(`hsl(${(360 / n) * (n - i)}, 80%, 50%)`);
-  return colors;
 }
 
 const celltypeColors = {
@@ -254,17 +211,14 @@ const subClassColors = {
 function useSingleCellData(dataset: string, gene: string, ctClass: string) {
   const { loading: expressionLoading, data: expressionData } =
     useSingleCellGeneData(dataset, gene);
-  let f =
-    expressionData &&
-    expressionData.singleCellGenesQuery.filter((e) => e.val > 0);
 
   const { loading: UMAPLoading, data: UMAPData } =
     useSingleCellUMAPData(dataset);
 
   const maximumValue = Math.max(
     ...(expressionData?.singleCellGenesQuery || [{ val: 0 }, { val: 1 }]).map(
-      (x: { val: number }) => x.val
-    )
+      (x: { val: number }) => x.val,
+    ),
   );
   const results = useMemo(() => {
     if (expressionLoading || UMAPLoading)
@@ -274,14 +228,14 @@ function useSingleCellData(dataset: string, gene: string, ctClass: string) {
           SingleCellUMAPQueryItem & { expressionColor: string }
       >([]);
     const UMAP_map = new Map(
-      UMAPData?.singleCellUmapQuery.map((x) => [x.barcodekey, x]) || []
+      UMAPData?.singleCellUmapQuery.map((x) => [x.barcodekey, x]) || [],
     );
     const expression_map = new Map(
-      expressionData?.singleCellGenesQuery.map((x) => [x.barcodekey, x]) || []
+      expressionData?.singleCellGenesQuery.map((x) => [x.barcodekey, x]) || [],
     );
     const gradient = linearTransform(
       { start: 0, end: maximumValue },
-      { start: 215, end: 0 }
+      { start: 215, end: 0 },
     );
     return new Map<
       string,
@@ -296,25 +250,24 @@ function useSingleCellData(dataset: string, gene: string, ctClass: string) {
             ...UMAP_map.get(x)!,
             ...expression_map.get(x)!,
             expressionColor: `rgb(255,${gradient(
-              expression_map.get(x)!.val
+              expression_map.get(x)!.val,
             ).toFixed(0)},0)`,
           },
-        ])
+        ]),
     );
   }, [expressionLoading, expressionData, UMAPData, UMAPLoading, maximumValue]);
   const colors = useMemo(() => {
     const unique_celltypes = new Set(
       [...results.values()].map((x) =>
-        ctClass === "by Cell type" ? x.subclass : x.celltype
-      )
+        ctClass === "by Cell type" ? x.subclass : x.celltype,
+      ),
     );
 
-    const rcolors = generateColors(unique_celltypes.size);
     return new Map(
-      [...unique_celltypes].map((x, i) => [
+      [...unique_celltypes].map((x) => [
         x,
         ctClass === "by Cell type" ? subClassColors[x] : celltypeColors[x],
-      ])
+      ]),
     );
   }, [results, ctClass]);
 
@@ -401,20 +354,20 @@ const SingleCell: React.FC<{
   pedataset: string;
   selectDatasets: boolean;
 }> = ({ gene, pedataset, selectDatasets }) => {
+  const theme = useTheme();
   const [dataset, setDataset] = useState(pedataset);
   const [ctClass, setCtClass] = useState("by Cell type");
   const { loading, data, colors, maximumValue } = useSingleCellData(
     dataset,
     gene,
-    ctClass
+    ctClass,
   );
-  const [tooltip, setTooltip] = useState(-1);
   const [highlighted, setHighlighted] = useState("");
   const [colorScheme, setColorScheme] = React.useState<string | null>(
-    "expression"
+    "expression",
   );
   const [tabIndex, setTabIndex] = useState(0);
-  const handleTabChange = (_: any, newTabIndex: number) => {
+  const handleTabChange = (_: React.SyntheticEvent, newTabIndex: number) => {
     setTabIndex(newTabIndex);
   };
   const { loading: byCtDataLoading, data: byCtData } =
@@ -423,6 +376,7 @@ const SingleCell: React.FC<{
         dataset: [...DATASETS.keys()],
         gene: gene,
       },
+      context: { clientName: "staging" },
     });
   const { loading: byScDataLoading, data: byScData } =
     useQuery<PedatasetValuesbySubclassResponse>(GET_PEDATASET_VALS_BYSC_QUERY, {
@@ -430,6 +384,7 @@ const SingleCell: React.FC<{
         dataset: [...DATASETS.keys()],
         gene: gene,
       },
+      context: { clientName: "staging" },
     });
   const ctrows =
     !byCtDataLoading && byCtData
@@ -469,87 +424,60 @@ const SingleCell: React.FC<{
           })
       : [];
 
-  const points = useMemo(
+  const points: Point<UMAPPointMetadata>[] = useMemo(
     () =>
-      [...data.values()].slice(6000).map((x) => ({
-        x: x.umap_1,
-        y: x.umap_2,
-        data: ctClass === "by Cell type" ? x.subclass : x.celltype,
-        val: x.val,
-        svgProps: {
-          fill:
+      [...data.values()].slice(6000).map((x) => {
+        const cluster = ctClass === "by Cell type" ? x.subclass : x.celltype;
+        const isHighlighted = cluster === highlighted;
+        return {
+          x: x.umap_1,
+          y: x.umap_2,
+          r: isHighlighted ? 6 : 4,
+          color:
             colorScheme === "expression"
               ? x.expressionColor
-              : colors.get(
-                  ctClass === "by Cell type" ? x.subclass : x.celltype
-                ),
-          fillOpacity: colorScheme === "expression" && x.val === 0 ? 0.1 : 0.6,
-          r: 8,
-          strokeWidth:
-            ctClass === "by Cell type"
-              ? x.subclass === highlighted
-                ? 4
-                : 0
-              : x.celltype === highlighted
-              ? 4
-              : 0,
-          stroke: "#000000",
-          strokeOpacity: 0.4,
-        },
-      })),
-    [data, highlighted, colorScheme, colors, ctClass]
+              : colors.get(cluster),
+          opacity: colorScheme === "expression" && x.val === 0 ? 0.1 : 0.6,
+          stroke: isHighlighted ? "#000000" : undefined,
+          metaData: { cluster, val: x.val },
+        };
+      }),
+    [data, highlighted, colorScheme, colors, ctClass],
   );
-  /*const groupedVals = useMemo( () => {
-        const groups = groupBy(points, x => x.data, x => x.val);
-        return [ ...groups.keys() ].sort().map(x => [{
-            header: "Cell Type",
-            value: x
-        }, {
-            header: "Fraction Cells Non-Zero",
-            value: groups.get(x)!.filter(x => x !== 0).length / groups.get(x)!.length,
-            render: (groups.get(x)!.filter(x => x !== 0).length / groups.get(x)!.length).toFixed(3)
-        }, {
-            header: "Average Expression",
-            value: groups.get(x)!.reduce((x, c) => x + c, 0) / groups.get(x)!.length,
-            render: (groups.get(x)!.reduce((x, c) => x + c, 0) / groups.get(x)!.length).toFixed(3)
-        }]).sort((a, b) => -(+a[2].value - +b[2].value));
-    }, [ points ]);*/
 
-  const domain = useMemo(
-    () =>
-      points.length === 0
-        ? { x: { start: 0, end: 1 }, y: { start: 0, end: 1 } }
-        : {
-            x: {
-              start: lower5(Math.min(...points.map((x) => x.x)) * 1.1),
-              end: upper5(Math.max(...points.map((x) => x.x))),
-            },
-            y: {
-              start: lower5(Math.min(...points.map((x) => x.y)) * 1.1),
-              end: upper5(Math.max(...points.map((x) => x.y))),
-            },
-          },
-    [points]
-  );
   const [cttabIndex, setCtTabIndex] = useState(0);
 
-  const handleCtTabChange = (_: any, newTabIndex: number) => {
+  const handleCtTabChange = (_: React.SyntheticEvent, newTabIndex: number) => {
     setCtTabIndex(newTabIndex);
   };
 
-  const chartRef = useRef<SVGSVGElement>(null);
-  const dotPlotRef = useRef<SVGSVGElement>(null);
+  const chartRef = useRef<DownloadPlotHandle>(null);
+  const dotPlotRef = useRef<DownloadPlotHandle>(null);
+
+  const plotContainerRef = useRef<HTMLDivElement>(null);
+  const [plotContainerWidth, setPlotContainerWidth] = useState(0);
+  useEffect(() => {
+    const el = plotContainerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setPlotContainerWidth(entry.contentRect.width),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const handleChange = (event) => {
     setDataset(event.target.value);
   };
-  let keys = Array.from(DATASETS.keys());
+  const keys = Array.from(DATASETS.keys());
 
   return (
-    <Grid container spacing={2}>
+    <>
+    <Grid container spacing={2} alignItems="flex-start">
       {selectDatasets && (
         <>
-          <Grid sm={12} md={12} lg={12} xl={12}>
-            <Typography type="body" size="large" mb={1}>
+          <Grid size={12}>
+            <Typography variant="body1" mb={1}>
               Select PsychENCODE Dataset:
             </Typography>
             {
@@ -566,7 +494,7 @@ const SingleCell: React.FC<{
                 >
                   {keys.map((d) => {
                     return (
-                      <MenuItem value={DATASETS.get(d)!.cohort}>
+                      <MenuItem key={d} value={DATASETS.get(d)!.cohort}>
                         {d}
                         {" - "}
                         {DATASETS.get(d)!.shortdesc}
@@ -577,307 +505,256 @@ const SingleCell: React.FC<{
               </FormControl>
             }
           </Grid>
-          <Grid sm={12} md={12} lg={12} xl={12}>
-            <Typography type="body" size="large">
+          <Grid size={12}>
+            <Typography variant="body1">
               {DATASETS.get(dataset)!.desc}
             </Typography>
           </Grid>
         </>
       )}
-      <Grid xs={12}>
+      <Grid size={12}>
         <Tabs value={tabIndex} onChange={handleTabChange}>
-          <StyledTab label="Detailed Expression Profile" />
-          <StyledTab label="Expression Summary" />
+          <Tab label="Detailed Expression Profile" />
+          <Tab label="Expression Summary" />
         </Tabs>
       </Grid>
       {tabIndex === 1 ? (
-        <Grid xs={12}>
+        <Grid size={12} sx={{ height: "600px" }}>
           {byCtDataLoading || byScDataLoading ? (
             <CircularProgress />
           ) : dotplotDataSc.length > 0 || dotplotDataCt.length > 0 ? (
             <>
               <Stack direction={"row"} spacing={1} mb={1}>
-                <StyledButton
-                  btheme="light"
-                  bvariant={ctClass === "by Cell type" ? "filled" : "outlined"}
+                <Button
+                  variant={
+                    ctClass === "by Cell type" ? "contained" : "outlined"
+                  }
                   key={"by Cell type"}
                   onClick={() => setCtClass("by Cell type")}
                 >
                   By Cell Type
-                </StyledButton>
-                <StyledButton
-                  btheme="light"
-                  bvariant={
-                    ctClass === "by Broader Cell type" ? "filled" : "outlined"
+                </Button>
+                <Button
+                  variant={
+                    ctClass === "by Broader Cell type"
+                      ? "contained"
+                      : "outlined"
                   }
                   key={"by Broader Cell type"}
                   onClick={() => setCtClass("by Broader Cell type")}
                 >
                   By Broader Cell Type
-                </StyledButton>
-                <StyledButton
-                  btheme="light"
-                  bvariant={ctClass === "All Datasets" ? "filled" : "outlined"}
+                </Button>
+                <Button
+                  variant={
+                    ctClass === "All Datasets" ? "contained" : "outlined"
+                  }
                   key={"All Datasets"}
                   onClick={() => setCtClass("All Datasets")}
                 >
                   All Datasets
-                </StyledButton>
+                </Button>
               </Stack>
               {ctClass === "All Datasets" ? (
                 <>
                   <Tabs value={cttabIndex} onChange={handleCtTabChange}>
-                    <StyledTab label="by Cell type" />
-                    <StyledTab label="by Broader Cell type" />
+                    <Tab label="by Cell type" />
+                    <Tab label="by Broader Cell type" />
                   </Tabs>
                   <DotPlot
-                    disease={dataset}
-                    yaxistitle={gene}
-                    dotplotData={
-                      cttabIndex === 0 ? dotplotDataSc : dotplotDataCt
-                    }
+                    data={(cttabIndex === 0
+                      ? dotplotDataSc
+                      : dotplotDataCt
+                    ).map((k) => ({
+                      x: k.celltype,
+                      y: k.dataset,
+                      radius: k.expr_frac,
+                      color: k.mean_count,
+                    }))}
+                    yAxisLabel={gene}
+                    yLabelsRight
+                    downloadFileName={`${gene}-${dataset}-single-cell-dot-plot.svg`}
                     ref={dotPlotRef}
                   />
                 </>
               ) : (
-                <DotPlot
-                  disease={dataset}
-                  yaxistitle={gene}
-                  dotplotData={
-                    ctClass === "by Cell type"
+                <div style={{ height: 400 }}>
+                  <DotPlot
+                    data={(ctClass === "by Cell type"
                       ? dotplotDataSc.filter((d) => d.dataset === dataset)
                       : dotplotDataCt.filter((d) => d.dataset === dataset)
-                  }
-                  ref={dotPlotRef}
-                />
+                    ).map((k) => ({
+                      x: k.celltype,
+                      y: k.dataset,
+                      radius: k.expr_frac,
+                      color: k.mean_count,
+                    }))}
+                    yAxisLabel={gene}
+                    yLabelsRight
+                    downloadFileName={`${gene}-${dataset}-single-cell-dot-plot.svg`}
+                    ref={dotPlotRef}
+                  />
+                </div>
               )}
-              <MUIButton
+              <Button
                 startIcon={<Download />}
-                onClick={() =>
-                  dotPlotRef?.current &&
-                  downloadSVG(
-                    dotPlotRef,
-                    `${gene}-${dataset}-single-cell-dot-plot.svg`
-                  )
-                }
+                onClick={() => dotPlotRef.current?.downloadSVG()}
                 sx={{ textTransform: "none", ml: 1, alignSelf: "flex-end" }}
               >
                 Download
-              </MUIButton>
+              </Button>
             </>
           ) : (
             <>{"Data Not available"}</>
           )}
         </Grid>
       ) : (
-        <>
+        <Grid size={12}>
+          <Stack direction="row" spacing={1} mb={1}>
+            <Button
+              variant={ctClass === "by Cell type" ? "contained" : "outlined"}
+              key={"by Cell type"}
+              onClick={() => setCtClass("by Cell type")}
+            >
+              By Cell Type
+            </Button>
+            <Button
+              variant={
+                ctClass === "by Broader Cell type" ? "contained" : "outlined"
+              }
+              key={"by Broader Cell type"}
+              onClick={() => setCtClass("by Broader Cell type")}
+            >
+              By Broader Cell Type
+            </Button>
+          </Stack>
           {byCtDataLoading || byScDataLoading ? (
             <CircularProgress />
           ) : (
-            <Grid xs={12} md={5}>
-              <Stack direction="row" spacing={1} mb={1}>
-                <StyledButton
-                  btheme="light"
-                  bvariant={ctClass === "by Cell type" ? "filled" : "outlined"}
-                  key={"by Cell type"}
-                  onClick={() => setCtClass("by Cell type")}
-                >
-                  By Cell Type
-                </StyledButton>
-                <StyledButton
-                  btheme="light"
-                  bvariant={
-                    ctClass === "by Broader Cell type" ? "filled" : "outlined"
-                  }
-                  key={"by Broader Cell type"}
-                  onClick={() => setCtClass("by Broader Cell type")}
-                >
-                  By Broader Cell Type
-                </StyledButton>
-              </Stack>
-              {scrows && ctrows && ctrows.length > 0 && scrows.length > 0 ? (
-                <DataTable
-                  columns={COLUMNS}
-                  rows={
-                    ctClass === "by Cell type"
-                      ? scrows
-                          .filter((s) => s.celltype !== "RB")
-                          .filter((e) => e.dataset === dataset)
-                      : ctrows.filter((e) => e.dataset === dataset)
-                  }
-                  itemsPerPage={10}
-                  searchable
-                  sortColumn={2}
-                  onRowMouseEnter={(row: any) => setHighlighted(row.celltype)}
-                  onRowMouseLeave={() => setHighlighted("")}
-                />
-              ) : (
-                <>{"Data Not available"}</>
-              )}
-            </Grid>
-          )}
-          {points && points.length > 0 ? (
-            <Grid xs={12} md={7}>
-              <div>
-                {loading ? (
-                  <CircularProgress />
+            <TwoPaneLayout
+              direction={{ xs: "column", md: "row" }}
+              rowHeight="700px"
+              TableComponent={
+                scrows && ctrows && ctrows.length > 0 && scrows.length > 0 ? (
+                  <SingleCellExpressionTable
+                    rows={
+                      ctClass === "by Cell type"
+                        ? scrows
+                            .filter((s) => s.celltype !== "RB")
+                            .filter((e) => e.dataset === dataset)
+                        : ctrows.filter((e) => e.dataset === dataset)
+                    }
+                    onRowMouseEnter={(row) => setHighlighted(row.celltype)}
+                    onRowMouseLeave={() => setHighlighted("")}
+                  />
                 ) : (
-                  <Chart
-                    key={dataset}
-                    marginFraction={0.24}
-                    innerSize={{ width: 2000, height: 2000 }}
-                    domain={domain}
-                    xAxisProps={{
-                      ticks: range(domain.x.start, domain.x.end + 1, 5),
-                      title: "UMAP-2",
-                    }}
-                    yAxisProps={{
-                      ticks: range(domain.y.start, domain.y.end + 1, 5),
-                      title: "UMAP-1",
-                    }}
-                    scatterData={[points]}
-                    ref={chartRef}
-                  >
-                    <Scatter
-                      data={points}
-                      onPointMouseOver={(i: number) => {
-                        setTooltip(i);
-                        setHighlighted(points[i]?.data);
-                      }}
-                      onPointMouseOut={() => {
-                        setTooltip(-1);
-                        setHighlighted("");
-                      }}
-                    />
-                    <defs>
-                      <linearGradient id="scale" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stop-color="red" />
-                        <stop offset="100%" stop-color="#ffcd00" />
-                      </linearGradient>
-                    </defs>
-                    {tooltip > -1 && (
-                      <rect
-                        x={
-                          points[tooltip].x -
-                          points[tooltip].data.replace(/_/g, " ").length * 1
-                        }
-                        y={points[tooltip].y - 3 + 0.7}
-                        width={
-                          points[tooltip].data.replace(/_/g, " ").length * 1 * 2
-                        }
-                        height={3}
-                        stroke="#000000"
-                        strokeWidth={0.05}
-                        fill="#ffffff"
-                        fillOpacity={0.9}
-                      />
-                    )}
-                    {tooltip > -1 && (
-                      <text
-                        x={points[tooltip].x}
-                        y={points[tooltip].y - 4.2 - 0.1}
-                        fontSize={2}
-                        textAnchor="middle"
-                      >
-                        {points[tooltip].data.replace(/_/g, " ")}
-                      </text>
-                    )}
-                    {colorScheme === "expression" && (
-                      <rect
-                        x={upper5(Math.max(...points.map((x) => x.x))) + 2}
-                        y={upper5(Math.max(...points.map((x) => x.y))) - 2}
-                        width={1}
-                        height={
-                          upper5(Math.max(...points.map((x) => x.y))) -
-                          lower5(Math.min(...points.map((x) => x.y))) -
-                          5
-                        }
-                        fill="url(#scale)"
-                      />
-                    )}
-                    {colorScheme === "expression" && (
-                      <text
-                        x={upper5(Math.max(...points.map((x) => x.x))) + 1}
-                        y={
-                          (lower5(Math.min(...points.map((x) => x.y))) +
-                            upper5(Math.max(...points.map((x) => x.y)))) /
-                            2 +
-                          0.5
-                        }
-                        transform="rotate(-90)"
-                        fontSize={1.5}
-                        textAnchor="middle"
-                      >
-                        <tspan fontStyle="italic">{gene}</tspan>
-                        {"  "} Expression
-                      </text>
-                    )}
-                    {colorScheme === "expression" && (
-                      <text
-                        x={upper5(Math.max(...points.map((x) => x.x))) + 4}
-                        y={upper5(Math.max(...points.map((x) => x.y))) - 2.5}
-                        fontSize={1.2}
-                      >
-                        {maximumValue.toFixed(1)}
-                      </text>
-                    )}
-                    {colorScheme === "expression" && (
-                      <text
-                        x={upper5(Math.max(...points.map((x) => x.x))) + 4}
-                        y={lower5(Math.min(...points.map((x) => x.y))) + 2.5}
-                        fontSize={1.2}
-                      >
-                        0.0
-                      </text>
-                    )}
-                  </Chart>
-                )}
-              </div>
-              <div style={{ display: "flex", justifyContent: "center" }}>
-                <FormControl>
-                  <FormLabel>UMAP Color Scheme:</FormLabel>
-                  <ToggleButtonGroup
-                    size={"small"}
-                    value={colorScheme}
-                    exclusive
-                    onChange={(_, x) => setColorScheme(x)}
-                    sx={{ textTransform: "none" }}
-                  >
-                    <ToggleButton
-                      value="expression"
-                      sx={{ textTransform: "none" }}
-                    >
-                      Gene Expression
-                    </ToggleButton>
-                    <ToggleButton
-                      value="cluster"
-                      sx={{ textTransform: "none" }}
-                    >
-                      Cell Type Cluster
-                    </ToggleButton>
-                  </ToggleButtonGroup>
-                </FormControl>
-                <MUIButton
-                  startIcon={<Download />}
-                  onClick={() =>
-                    chartRef?.current &&
-                    downloadSVGAsPNG(
-                      chartRef.current,
-                      `${gene}-${dataset}-single-cell-UMAP.png`
-                    )
-                  }
-                  sx={{ textTransform: "none", ml: 1, alignSelf: "flex-end" }}
-                >
-                  Download
-                </MUIButton>
-              </div>
-            </Grid>
-          ) : (
-            <></>
+                  <>{"Data Not available"}</>
+                )
+              }
+              plots={[
+                {
+                  tabTitle: "UMAP",
+                  onDownloadPNG:
+                    points.length > 0 ? () => chartRef.current?.downloadPNG() : undefined,
+                  plotComponent:
+                    points.length > 0 ? (
+                      <Stack sx={{ height: "100%", overflow: "hidden" }}>
+                        <FormControl size="small" sx={{ alignItems: "flex-start", mb: 1, flexShrink: 0 }}>
+                          <FormLabel sx={{ fontSize: "0.75rem" }}>UMAP Color Scheme:</FormLabel>
+                          <ToggleButtonGroup
+                            size="small"
+                            value={colorScheme}
+                            exclusive
+                            onChange={(_, x) => setColorScheme(x)}
+                            sx={{ textTransform: "none" }}
+                          >
+                            <ToggleButton
+                              value="expression"
+                              sx={{ textTransform: "none" }}
+                            >
+                              Gene Expression
+                            </ToggleButton>
+                            <ToggleButton
+                              value="cluster"
+                              sx={{ textTransform: "none" }}
+                            >
+                              Cell Type Cluster
+                            </ToggleButton>
+                          </ToggleButtonGroup>
+                        </FormControl>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{ flex: 1, minHeight: 0, overflow: "hidden" }}
+                        >
+                          <Box
+                            ref={plotContainerRef}
+                            sx={{
+                              flex: 1,
+                              minWidth: 0,
+                              minHeight: 0,
+                              alignSelf: "center",
+                              display: "flex",
+                              justifyContent: "center",
+                              alignItems: "center",
+                              position: "relative",
+                              height: "100%",
+                              overflow: "hidden",
+                              ...(plotContainerWidth > 0 && {
+                                maxHeight: plotContainerWidth - CONTROLS_OFFSET,
+                              }),
+                            }}
+                          >
+                            <ScatterPlot
+                              key={dataset}
+                              pointData={points}
+                              loading={loading}
+                              groupPointsAnchor="cluster"
+                              controlsHighlight={theme.palette.primary.main}
+                              tooltipBody={(point) => (
+                                <Typography>
+                                  {point.metaData?.cluster.replace(/_/g, " ")}
+                                </Typography>
+                              )}
+                              leftAxisLabel="UMAP-1"
+                              bottomAxisLabel="UMAP-2"
+                              ref={chartRef}
+                              downloadFileName={`${gene}-${dataset}-single-cell-UMAP.png`}
+                            />
+                          </Box>
+                          {colorScheme === "expression" && (
+                            <Stack alignItems="center" spacing={0.5} sx={{ minHeight: 0, flexShrink: 0 }}>
+                              <Typography variant="caption">
+                                {maximumValue.toFixed(1)}
+                              </Typography>
+                              <Box
+                                sx={{
+                                  width: 14,
+                                  flex: 1,
+                                  borderRadius: 1,
+                                  background: "linear-gradient(to bottom, red, #ffcd00)",
+                                }}
+                              />
+                              <Typography variant="caption">0.0</Typography>
+                              <Typography variant="caption" sx={{ fontStyle: "italic" }}>
+                                {gene}
+                              </Typography>
+                              <Typography variant="caption">Expression</Typography>
+                            </Stack>
+                          )}
+                        </Stack>
+                      </Stack>
+                    ) : (
+                      <Typography>Data Not available</Typography>
+                    ),
+                },
+              ]}
+            />
           )}
-        </>
+        </Grid>
       )}
     </Grid>
+    </>
   );
 };
 export default SingleCell;

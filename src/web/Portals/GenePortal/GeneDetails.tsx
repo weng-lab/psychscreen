@@ -1,42 +1,36 @@
+import {
+  GenomeBrowserView,
+  BROWSER_PAGE_MAX_WIDTH,
+  PORTAL_CONTENT_MAX_WIDTH,
+  GENE_PORTAL_DEFAULT_TRACK_IDS,
+  createGenePortalBrowserSession,
+} from "../../../genome-browser";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useLocation } from "react-router-dom";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import { Divider, Box, Tabs, Stack } from "@mui/material";
-import Grid from "@mui/material/Unstable_Grid2";
+
+import {
+  Divider,
+  Box,
+  Tabs,
+  Tab,
+  Stack,
+  Typography,
+  ToggleButton,
+  ToggleButtonGroup,
+  CircularProgress,
+} from "@mui/material";
+import Grid from "@mui/material/Grid";
 import ViolinPlot from "./violin/violin";
 import { gql, useQuery } from "@apollo/client";
 import { groupBy } from "queryz";
 import { tissueColors } from "./consts";
 import AssociatedxQTL from "./AssociatedxQTL";
 import GeneExpressionPage from "./GeneExpression";
-import Browser from "./Browser/Browser";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import SingleCell from "./SingleCell";
-import { StyledTab, StyledToggleButton } from "../../Portals/styles";
 import { GeneAutoComplete } from "./GeneAutocomplete";
 import { DegExpression } from "./DegExpression";
 import BrainSpatial from "./BrainSpatial";
-import BrowserView from "../../../genome-browser/browserView";
-import {
-  createBrowserStore,
-  createDataStore,
-  createTrackStore,
-  ManhattanPoint,
-  Track,
-} from "genomebrowser-test";
-import {
-  deepLearnedModels,
-  evoConservation,
-  geneTrack,
-  pseudobulkAtac,
-  regulatoryFeatures,
-} from "../../../genome-browser/tracks/tracks";
-import {
-  ldTrack,
-  manhattanTrack,
-  useManhattanData,
-} from "../../../genome-browser/useManhattanData";
-import { useLDQuery } from "../../../genome-browser/useLDQuery";
+import type { GenomicRegion } from "@weng-lab/genomebrowser";
 
 type GTExGeneQueryResponse = {
   gtex_genes: {
@@ -47,6 +41,55 @@ type GTExGeneQueryResponse = {
     tissue_type_detail: string;
   }[];
 };
+
+type GeneCoordinatesQueryResponse = {
+  gene: Array<{
+    name: string;
+    id: string;
+    coordinates: GenomicRegion;
+  }>;
+};
+
+type GeneLocationState = {
+  geneid?: string;
+  tabind?: number;
+};
+
+function GeneBrowserPanel({
+  region,
+  visible,
+}: {
+  region: GenomicRegion;
+  visible: boolean;
+}) {
+  // Keep one browser session mounted so switching tabs does not recreate stores.
+  const [session] = useState(() => createGenePortalBrowserSession(region));
+  const previousRegionRef = useRef(region);
+
+  useEffect(() => {
+    const previous = previousRegionRef.current;
+    if (
+      previous.chromosome === region.chromosome &&
+      previous.start === region.start &&
+      previous.end === region.end
+    )
+      return;
+
+    previousRegionRef.current = region;
+    // The session captures its initial region; route changes update the store explicitly.
+    session.setRegion(region);
+  }, [region, session]);
+
+  return (
+    <Box sx={{ display: visible ? "block" : "none" }}>
+      <GenomeBrowserView
+        browserStore={session.browserStore}
+        trackStore={session.trackStore}
+        defaultTrackIds={GENE_PORTAL_DEFAULT_TRACK_IDS}
+      />
+    </Box>
+  );
+}
 
 const GTEX_GENES_QUERY = gql`
   query gtexgenes($gene_id: [String]!) {
@@ -74,64 +117,67 @@ const GENE_COORDS_QUERY = gql`
   }
 `;
 
-const GeneDetails: React.FC = (props) => {
+const GeneDetails: React.FC = () => {
   const { gene } = useParams();
-  const { state }: any = useLocation();
+  const { state } = useLocation() as { state: GeneLocationState | null };
 
-  let { geneid, chromosome, start, end, tabind } = state
-    ? state
-    : { geneid: "", chromosome: "", start: null, end: null, tabind: 0 };
-  const [tabIndex, setTabIndex] = useState(tabind || 0);
+  const geneid = state?.geneid ?? "";
+  const tabind = state?.tabind ?? 0;
+  const [tabIndex, setTabIndex] = useState(Math.max((tabind || 1) - 1, 0));
   const ref = useRef<SVGSVGElement>(null);
-  const [gid, setGid] = useState(geneid);
+  const gid = geneid;
   const [tissueCategory, setTissueCategory] = React.useState<string | null>(
-    "granular"
+    "granular",
   );
 
   //const [ partialGeneId, setPartialGeneId ] = useState<string | null>(null);
   //const [ trueGeneId, setTrueGeneId ] = useState<string | null>(null);
   //const [ trueGeneName, setTrueGeneName ] = useState<string | null>(null);
 
-  const [region, setRegion] = useState({
-    chromosome: chromosome,
-    start: start,
-    end: end,
-  });
-
-  useEffect(() => {
-    setTabIndex(0);
-  }, []);
-
-  useEffect(() => {
-    let { geneid, chromosome, start, end, tabind } = state
-      ? state
-      : { geneid: "", chromosome: "", start: null, end: null, tabind: 0 };
-    setRegion({ chromosome, start, end });
-    setGid(geneid);
-  }, [gene, state]);
-
   //if (trueGeneId) geneid = trueGeneId;
-  const params = useParams();
-  const handleTissueCategory = (_: any, newTissueCategory: string | null) => {
+  const handleTissueCategory = (
+    _: React.MouseEvent<HTMLElement>,
+    newTissueCategory: string | null,
+  ) => {
     setTissueCategory(newTissueCategory);
   };
 
-  const handleTabChange = (_: any, newTabIndex: number) => {
+  const handleTabChange = (_: React.SyntheticEvent, newTabIndex: number) => {
     setTabIndex(newTabIndex);
   };
 
-  const { data: geneCoords } = useQuery(GENE_COORDS_QUERY, {
-    variables: {
-      name_prefix: [params.gene],
-      assembly: "GRCh38",
-    },
-    skip: params.gene === "",
-  });
+  const { data: geneCoords, loading: geneCoordsLoading } =
+    useQuery<GeneCoordinatesQueryResponse>(GENE_COORDS_QUERY, {
+      variables: {
+        name_prefix: gene ? [gene] : [],
+        assembly: "GRCh38",
+      },
+      skip: !gene,
+      context: { clientName: "staging" },
+    });
+  const selectedGene = useMemo(
+    () =>
+      geneCoords?.gene.find(
+        (candidate) => candidate.name.toLowerCase() === gene?.toLowerCase(),
+      ),
+    [gene, geneCoords],
+  );
+  const geneBrowserRegion = useMemo<GenomicRegion | undefined>(() => {
+    if (!selectedGene) return undefined;
+    return {
+      chromosome: selectedGene.coordinates.chromosome,
+      // Show context around the gene so nearby GWAS/LD points are visible.
+      start: Math.max(0, selectedGene.coordinates.start - 20_000),
+      end: selectedGene.coordinates.end + 20_000,
+    };
+  }, [selectedGene]);
+
   const { data } = useQuery<GTExGeneQueryResponse>(GTEX_GENES_QUERY, {
     variables: {
-      gene_id: gid || (geneCoords && geneCoords.gene[0].id.split(".")[0]),
+      gene_id: gid || selectedGene?.id.split(".")[0],
     },
-    skip: gid === "" && !geneCoords,
+    skip: gid === "" && !selectedGene,
+    context: { clientName: "staging" },
   });
 
   const grouped = useMemo(
@@ -140,9 +186,9 @@ const GeneDetails: React.FC = (props) => {
         data?.gtex_genes || [],
         (x) =>
           tissueCategory === "granular" ? x.tissue_type_detail : x.tissue_type,
-        (x) => x
+        (x) => x,
       ),
-    [data, tissueCategory, gid, geneCoords]
+    [data, tissueCategory],
   );
 
   const sortedKeys = useMemo(
@@ -150,7 +196,7 @@ const GeneDetails: React.FC = (props) => {
       [...grouped.keys()]
         .filter((x) => x !== null && grouped.get(x)!)
         .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
-    [grouped, gid, geneCoords]
+    [grouped],
   );
 
   const toPlot = useMemo(
@@ -171,11 +217,11 @@ const GeneDetails: React.FC = (props) => {
                       .map((x) => Math.log10(x! + 0.01)),
                   ],
                 ]),
-              ] as [string, Map<string, number[]>]
+              ] as [string, Map<string, number[]>],
           )
-          .filter((x) => x[1].get("all")!.length > 1)
+          .filter((x) => x[1].get("all")!.length > 1),
       ),
-    [sortedKeys, grouped, gid, geneCoords]
+    [sortedKeys, grouped],
   );
 
   const domain: [number, number] = useMemo(() => {
@@ -187,64 +233,6 @@ const GeneDetails: React.FC = (props) => {
     return (54 + (keys < 27 ? 27 : keys)) * 200;
   }, [toPlot]);
 
-  const browserStore = useMemo(
-    () =>
-      createBrowserStore({
-        domain: {
-          chromosome:
-            region.chromosome === ""
-              ? geneCoords.gene[0].coordinates.chromosome
-              : region.chromosome,
-          start:
-            (region.start === null
-              ? +geneCoords.gene[0].coordinates.start
-              : +region.start) - 20000,
-          end:
-            (region.end === null
-              ? +geneCoords.gene[0].coordinates.end
-              : +region.end) + 20000,
-        },
-        marginWidth: 100,
-        trackWidth: 1400,
-        multiplier: 3,
-      }),
-    [region]
-  );
-  const [hovered, setHovered] = useState<ManhattanPoint | null>(null);
-  const trackStore = useMemo(
-    () =>
-      createTrackStore([
-        geneTrack(gene),
-        ...regulatoryFeatures,
-        ...deepLearnedModels,
-        ...pseudobulkAtac,
-        {
-          ...manhattanTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        {
-          ...ldTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        ...evoConservation,
-      ]),
-    [setHovered]
-  );
-  const editTrack = trackStore((state) => state.editTrack);
-
-  useLDQuery(hovered, editTrack);
-
-  const dataStore = useMemo(() => createDataStore(), []);
-  useManhattanData(
-    "https://downloads.wenglab.org/pyschscreensumstats/GWAS_fullsumstats/Alzheimers_Bellenguez_meta.formatted.bigBed",
-    browserStore,
-    dataStore
-  );
-
   return (
     <Grid
       container
@@ -253,28 +241,28 @@ const GeneDetails: React.FC = (props) => {
       mb={8}
       ml={"auto"}
       mr={"auto"}
-      maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
+      width="100%"
     >
-      <Grid xs={12}>
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Stack direction="row" alignItems={"center"} gap={1}>
           <img
             alt="DNA"
             src="https://upload.wikimedia.org/wikipedia/commons/7/7d/Font_Awesome_5_solid_dna.svg"
             height={"25px"}
           />
-          <Typography type="headline" size="large">
+          <Typography variant="h4">
             Gene Details: <i>{gene}</i>
           </Typography>
         </Stack>
       </Grid>
-      <Grid xs={12}>
-        <Typography type="body" size="medium" mb={1}>
+      {/*<Grid size={12}>
+        <Typography variant="body1" mb={1}>
           Switch to another gene:
         </Typography>
-        <GeneAutoComplete navigateto="/psychscreen/gene/" gridsize={3.5} />
-      </Grid>
-      <Grid xs={12}>
-        <Box>
+        <GeneAutoComplete navigateto="/gene/" gridsize={3.5} />
+      </Grid>*/}
+      <Grid size={12}>
+        <Box sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
           <Tabs
             value={tabIndex}
             onChange={handleTabChange}
@@ -282,57 +270,55 @@ const GeneDetails: React.FC = (props) => {
             scrollButtons="auto"
             allowScrollButtonsMobile
           >
-            <StyledTab label="Epigenome Browser" />
-            <StyledTab label="Single Cell Expression" />
-            <StyledTab label="Spatial Expression" />
-            <StyledTab label="Tissue Expression (GTEx)" />
-            <StyledTab label="eQTLs and b-cCREs" />
-            <StyledTab label="Differential Gene Expression" />
+            <Tab label="Epigenome Browser" />
+            <Tab label="Single Cell Expression" />
+            <Tab label="Spatial Expression" />
+            <Tab label="Tissue Expression (GTEx)" />
+            <Tab label="eQTLs and b-cCREs" />
+            <Tab label="Differential Gene Expression" />
           </Tabs>
           <Divider />
         </Box>
-        <Box sx={{ padding: 2 }}>
-          {
-            //region.chromosome==='' && !region.start && !region.end && <CircularProgress/>
-          }
-          {tabIndex === 3 && 0 > 1 ? (
-            <Box></Box>
-          ) : tabIndex === 0 &&
-            (geneCoords ||
-              (region.chromosome !== "" && region.start && region.end)) ? (
-            <Box>
-              <BrowserView
-                browserStore={browserStore}
-                trackStore={trackStore}
-                dataStore={dataStore}
-              />
-            </Box>
-          ) : tabIndex === 3 && 0 > 1 ? (
+        <Box
+          sx={{
+            py: 2,
+            px: tabIndex === 0 ? 0 : 2,
+            maxWidth:
+              tabIndex === 0
+                ? BROWSER_PAGE_MAX_WIDTH
+                : PORTAL_CONTENT_MAX_WIDTH,
+            mx: "auto",
+          }}
+        >
+          {geneBrowserRegion ? (
+            <GeneBrowserPanel
+              region={geneBrowserRegion}
+              visible={tabIndex === 0}
+            />
+          ) : tabIndex === 0 ? (
+            geneCoordsLoading ? (
+              <Box display="flex" justifyContent="center" p={4}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <Typography color="error">
+                No browser coordinates found for {gene}.
+              </Typography>
+            )
+          ) : null}
+          {tabIndex === 2 && 0 > 1 ? (
             <Box>
               <GeneExpressionPage id={geneid} />
             </Box>
-          ) : tabIndex === 4 &&
-            (geneCoords ||
-              (region.chromosome !== "" && region.start && region.end)) ? (
+          ) : tabIndex === 4 && selectedGene ? (
             <Box>
               <AssociatedxQTL
                 name={gene?.toUpperCase()}
-                geneid={
-                  gid || (geneCoords && geneCoords.gene[0].id.split(".")[0])
-                }
+                geneid={gid || selectedGene.id.split(".")[0]}
                 coordinates={{
-                  chromosome:
-                    region.chromosome === ""
-                      ? geneCoords.gene[0].coordinates.chromosome
-                      : region.chromosome,
-                  start:
-                    region.start === null
-                      ? +geneCoords.gene[0].coordinates.start
-                      : +region.start,
-                  end:
-                    region.end === null
-                      ? +geneCoords.gene[0].coordinates.end
-                      : +region.end,
+                  chromosome: selectedGene.coordinates.chromosome,
+                  start: selectedGene.coordinates.start,
+                  end: selectedGene.coordinates.end,
                 }}
                 //coordinates={ {chromosome: region.chromosome,start: parseInt(region.start),end: parseInt(region.end)}}
               />
@@ -343,9 +329,7 @@ const GeneDetails: React.FC = (props) => {
             </Box>
           ) : tabIndex === 2 ? (
             <Box>
-              <Typography type="body" size="small">
-                <BrainSpatial gene={gene || "MBP"} />
-              </Typography>
+              <BrainSpatial gene={gene || "MBP"} />
             </Box>
           ) : tabIndex === 1 ? (
             <Box>
@@ -358,12 +342,12 @@ const GeneDetails: React.FC = (props) => {
           ) : tabIndex === 3 ? (
             <Box>
               {data && data?.gtex_genes.length === 0 ? (
-                <Typography type="body" size="large">
+                <Typography variant="body1">
                   No GTex data found for {gene?.toUpperCase()}
                 </Typography>
               ) : (
                 <>
-                  <Typography type="body" size="large" mb={1}>
+                  <Typography variant="body1" mb={1}>
                     Group By:{" "}
                   </Typography>
                   <ToggleButtonGroup
@@ -372,12 +356,12 @@ const GeneDetails: React.FC = (props) => {
                     exclusive
                     onChange={handleTissueCategory}
                   >
-                    <StyledToggleButton value="broad">
+                    <ToggleButton value="broad">
                       Broad Tissue Category
-                    </StyledToggleButton>
-                    <StyledToggleButton value="granular">
+                    </ToggleButton>
+                    <ToggleButton value="granular">
                       Granular Tissue Category
-                    </StyledToggleButton>
+                    </ToggleButton>
                   </ToggleButtonGroup>
                   <svg
                     viewBox={`0 0 ${width} ${width / 2}`}

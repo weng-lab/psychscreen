@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { Vitessce } from "vitessce";
+﻿import React, { Suspense, useState, useEffect } from "react";
 
-import Grid from "@mui/material/Unstable_Grid2";
+import Grid from "@mui/material/Grid";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+
 import { ErrorBoundary, useErrorBoundary } from "react-error-boundary";
 import {
   Alert,
@@ -14,7 +13,11 @@ import {
   ListItemText,
   useMediaQuery,
   useTheme,
-} from "@mui/material";
+  Typography } from "@mui/material";
+
+const Vitessce = React.lazy(() =>
+  import("vitessce").then((module) => ({ default: module.Vitessce }))
+);
 
 interface SampleInfo {
   dataset: string;
@@ -94,7 +97,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
 
   return (
     <Grid container spacing={2} id="parentEl">
-      <Grid xs={12} sm={12} md={12} lg={12} xl={12}>
+      <Grid size={12}>
         <Autocomplete
           options={sampleOptions}
           value={selectedSample}
@@ -114,21 +117,19 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
             return (
               <li {...props} key={option.id}>
                 <Grid container direction="column">
-                  <Typography type="body" size="medium">
+                  <Typography variant="body1">
                     {option.label}
                   </Typography>
                   {option.availableAssignments &&
                     option.availableAssignments.length > 0 && (
-                      <Typography
-                        type="body"
-                        size="small"
+                      <Typography variant="body2"
                         color="text.secondary"
                       >
                         {option.availableAssignments.join(", ")}
                       </Typography>
                     )}
                   {option.additionalInfo && (
-                    <Typography type="body" size="small" color="text.secondary">
+                    <Typography variant="body2" color="text.secondary">
                       {option.additionalInfo}
                     </Typography>
                   )}
@@ -140,12 +141,14 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
         />
       </Grid>
       {config && (
-        <Grid sm={12} md={12} lg={12} xl={12}>
+        <Grid size={12}>
           <ErrorBoundary fallback={<ErrorAlert />}>
-            <Vitessce config={config} theme="light" />
+            <Suspense fallback={<Box>Loading spatial view...</Box>}>
+              <Vitessce config={config} theme="light" />
+            </Suspense>
           </ErrorBoundary>
           <Box mt={2}>
-            <Typography type="title" fontWeight="bold" size="medium">
+            <Typography variant="subtitle2" sx={{ fontWeight: "bold" }}>
               Sources of gene expression and layer/cluster/domain assignment:
             </Typography>
             <ul>
@@ -155,7 +158,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                     <>
                       Maynard <i>et al</i>. Transcriptome-scale spatial gene
                       expression in the human dorsolateral prefrontal cortex.{" "}
-                      <i>Nature Neuroscience</i> <b>24</b>, 425–436 (2021).
+                      <i>Nature Neuroscience</i> <b>24</b>, 425-436 (2021).
                       (doi:{" "}
                       <Link
                         href="https://doi.org/10.1038/s41593-020-00787-0"
@@ -233,7 +236,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                 />
               </li>
             </ul>
-            <Typography type="title" fontWeight="bold" size="medium">
+            <Typography variant="subtitle2" sx={{ fontWeight: "bold" }}>
               Visualization powered by{" "}
               <Link
                 href="https://vitessce.io"
@@ -241,7 +244,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                 rel="noopener noreferrer"
                 underline="hover"
               >
-                Vitessce v3.8.3
+                Vitessce v4.0.0-test.3
               </Link>
             </Typography>
             <ul>

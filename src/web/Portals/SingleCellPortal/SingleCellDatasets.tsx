@@ -1,24 +1,16 @@
-import React, { useState, useCallback, useMemo, useEffect } from "react";
-import { ValuedPoint } from "umms-gb/dist/utils/types";
-import { RequestError } from "umms-gb/dist/components/tracks/trackset/types";
-import { Box, GridProps, Tabs } from "@mui/material";
-import {
-  Typography,
-  HorizontalCard,
-  Button,
-} from "@weng-lab/psychscreen-ui-components";
+﻿import React, { useState, useCallback, useMemo, useEffect } from "react";
+import { Box, Tabs, Tab, Typography } from "@mui/material";
+// import { HorizontalCard } from "@weng-lab/psychscreen-ui-components";
+import Button from "@mui/material/Button";
 import { useParams, useNavigate } from "react-router-dom";
 import { Container, Slide } from "@mui/material";
-import Grid from "@mui/material/Unstable_Grid2";
+import Grid from "@mui/material/Grid";
 import DownloadIcon from "@mui/icons-material/Download";
-import { EmptyTrack, DenseBigBed } from "umms-gb";
-import { gql, useQuery } from "@apollo/client";
-import { BigWigData, BigBedData, BigZoomData } from "bigwig-reader";
-import { DataTable } from "@weng-lab/ts-ztable";
-import SingleCellBrowser from "./SingleCellBrowser";
+
+import { Table, TableColDef } from "@weng-lab/ui-components";
+import { GridSortModel } from "@mui/x-data-grid-premium";
 import { DegExpression } from "../GenePortal/DegExpression";
 import { GeneAutoComplete } from "../GenePortal/GeneAutocomplete";
-import { StyledTab, StyledButton } from "../../Portals/styles";
 
 export const cellTypeCards = [
   { val: "Ast", cardLabel: "Astrocytes", cardDesc: "" },
@@ -186,32 +178,7 @@ type GenomicRange = {
   end: number;
 };
 
-export const BIG_QUERY = gql`
-  query BigRequests($bigRequests: [BigRequest!]!) {
-    bigRequests(requests: $bigRequests) {
-      data
-      error {
-        errortype
-        message
-      }
-    }
-  }
-`;
 
-export type BigResponseData =
-  | BigWigData[]
-  | BigBedData[]
-  | BigZoomData[]
-  | ValuedPoint[];
-
-export type BigResponse = {
-  data: BigResponseData;
-  error: RequestError;
-};
-
-export type BigQueryResponse = {
-  bigRequests: BigResponse[];
-};
 
 const peaks = [
   [
@@ -248,33 +215,32 @@ const peaks = [
   ],
 ];
 
-const COLUMNS = [
+type ScAtacPeakRow = { name: string; url: string };
+
+const peakColumns: TableColDef<ScAtacPeakRow>[] = [
+  { field: "name", headerName: "Cell Type", flex: 1 },
   {
-    header: "Cell Type",
-    value: (row) => row.name,
-  },
-  {
-    header: "Download",
-    value: (row) => row.url,
-    render: (row) => (
-      <a href={row.url} download style={{ textDecoration: "none" }}>
-        <Button bvariant="filled" btheme="light">
-          <DownloadIcon />
-        </Button>
-      </a>
+    field: "url",
+    headerName: "Download",
+    renderCell: (params) => (
+      <Button variant="contained" href={params.value} download>
+        <DownloadIcon />
+      </Button>
     ),
   },
 ];
 
-const SingleCellDatasets: React.FC<GridProps> = (props) => {
+const peakInitialSort: GridSortModel = [{ field: "name", sort: "desc" }];
+
+const SingleCellDatasets: React.FC = () => {
   const navigate = useNavigate();
   const [tabIndex, setTabIndex] = useState(0);
   const { disease } = useParams();
   const [gene, setGene] = useState("SNX31");
 
-  const [page, setPage] = useState<number>(-1);
-  const [grnpage, setGrnPage] = useState<number>(-1);
-  const [qtlpage, setQtlPage] = useState<number>(-1);
+  const [page, setPage] = useState<number>(0);
+  const [grnpage, setGrnPage] = useState<number>(0);
+  const [qtlpage, setQtlPage] = useState<number>(0);
   const svgRef = React.useRef<SVGSVGElement>(null);
   const [coordinates, setCoordinates] = useState<GenomicRange>({
     chromosome: "chr11",
@@ -323,10 +289,8 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
       maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
     >
       {disease === "Diff-expressed-genes" && (
-        <Grid xs={12}>
-          <Typography
-            type="display"
-            size="medium"
+        <Grid size={12}>
+          <Typography variant="h2"
             style={{
               fontWeight: 700,
               fontSize: "40px",
@@ -338,30 +302,28 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
           </Typography>
           <br />
           <Tabs value={tabIndex} onChange={handleTabChange} sx={{ mb: 2 }}>
-            <StyledTab label="Differential Gene Expression " />
-            <StyledTab label="Data Table" />
+            <Tab label="Differential Gene Expression " />
+            <Tab label="Data Table" />
           </Tabs>
           {tabIndex === 1 && (
             <Slide direction="up" in timeout={1000}>
               <Box>
-                <HorizontalCard
+                {/* <HorizontalCard
                   width={500}
                   onCardClick={(v?: string) => {
                     navigate(
-                      `/psychscreen/single-cell/datasets/Diff-expressed-genes/${v}`,
+                      `/single-cell/datasets/Diff-expressed-genes/${v}`,
                       { state: { searchvalue: v } }
                     );
                   }}
                   cardContentText={degCards}
-                />
+                /> */}
               </Box>
             </Slide>
           )}
           {tabIndex === 0 && (
             <Box>
-              <Typography
-                type="display"
-                size="small"
+              <Typography variant="h3"
                 style={{
                   display: "inline-block",
                   fontSize: "28px",
@@ -386,10 +348,8 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
         </Grid>
       )}
       {disease === "scATAC-Seq-peaks" && (
-        <Grid xs={12}>
-          <Typography
-            type="display"
-            size="medium"
+        <Grid size={12}>
+          <Typography variant="h2"
             mb={1}
             style={{
               fontWeight: 700,
@@ -400,107 +360,31 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
           >
             {"scATAC-Seq Peaks"}
           </Typography>
-          <StyledButton
-            bvariant={page === -1 ? "filled" : "outlined"}
-            btheme="light"
-            onClick={() => setPage(-1)}
-          >
-            Genome Browser
-          </StyledButton>
-          &nbsp;&nbsp;&nbsp;
-          <StyledButton
-            bvariant={page === 0 ? "filled" : "outlined"}
-            btheme="light"
+          <Button
+            variant={page === 0 ? "contained" : "outlined"}
             onClick={() => setPage(0)}
           >
             Cell Type specific ATAC peaks
-          </StyledButton>
+          </Button>
           &nbsp;&nbsp;&nbsp;
           {page === 0 && (
             <Box mt={3}>
-              <DataTable
-                columns={COLUMNS}
+              <Table
+                columns={peakColumns}
                 rows={d}
-                itemsPerPage={10}
-                searchable
+                initialState={{
+                  sorting: { sortModel: peakInitialSort },
+                  pagination: { paginationModel: { pageSize: 10 } },
+                }}
               />
             </Box>
-          )}
-          {page === -1 && (
-            <Grid sm={10} md={10} lg={9} xl={9}>
-              {/*
-                    <>
-                      <br />
-                      <br />
-                      <div
-                        style={{
-                          marginTop: "1em",
-                          width: "100%",
-                          textAlign: "center",
-                        }}
-                      >
-                        {`${coordinates.chromosome}:${coordinates.start}-${coordinates.end}`}{" "}
-                      </div>
-                      <br />
-                      <CytobandView
-                        innerWidth={1000}
-                        height={15}
-                        chromosome={coordinates.chromosome!}
-                        assembly="hg38"
-                        position={coordinates}
-                      />
-                      <br />
-                      <div style={{ textAlign: "center" }}>
-                        <UCSCControls
-                          onDomainChanged={onDomainChanged}
-                          domain={coordinates}
-                          withInput={false}
-                        />
-                      </div>
-                      <br />
-                      <GenomeBrowser
-                        svgRef={svgRef}
-                        domain={coordinates}
-                        innerWidth={1400}
-                        width="100%"
-                        noMargin
-                        onDomainChanged={(x) => {
-                          if (Math.ceil(x.end) - Math.floor(x.start) > 10) {
-                            setCoordinates({
-                              chromosome: coordinates.chromosome,
-                              start: Math.floor(x.start),
-                              end: Math.ceil(x.end),
-                            });
-                          }
-                        }}
-                      >
-                        <RulerTrack
-                          domain={coordinates}
-                          height={30}
-                          width={1400}
-                        />
-                        <Trackset coordinates={coordinates} tracks={peaks} />
-                      </GenomeBrowser>
-                    </>
-                    */}
-              {
-                <SingleCellBrowser
-                  coordinates={coordinates}
-                  atactracks
-                  grntracks
-                  qtltracks
-                />
-              }
-            </Grid>
           )}
         </Grid>
       )}
       {disease === "Gene-regulatory-networks" && (
-        <Grid xs={12}>
+        <Grid size={12}>
           <Container>
-            <Typography
-              type="display"
-              size="medium"
+            <Typography variant="h2"
               mb={1}
               style={{
                 fontWeight: 700,
@@ -511,51 +395,37 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
             >
               Gene Regulatory Networks
             </Typography>
-            <StyledButton
-              bvariant={grnpage === -1 ? "filled" : "outlined"}
-              btheme="light"
-              onClick={() => setGrnPage(-1)}
-            >
-              Genome Browser
-            </StyledButton>
-            &nbsp;&nbsp;&nbsp;
-            <StyledButton
-              bvariant={grnpage === 0 ? "filled" : "outlined"}
-              btheme="light"
+            <Button
+              variant={grnpage === 0 ? "contained" : "outlined"}
               onClick={() => setGrnPage(0)}
             >
               Cell Types
-            </StyledButton>
+            </Button>
             &nbsp;&nbsp;&nbsp;
             <br />
             <br />
             {grnpage === 0 && (
               <Slide direction="up" in timeout={1000}>
                 <Box>
-                  <HorizontalCard
+                  {/* <HorizontalCard
                     width={500}
                     onCardClick={(v?: string) => {
                       navigate(
-                        `/psychscreen/single-cell/datasets/Gene-regulatory-networks/${v}`,
+                        `/single-cell/datasets/Gene-regulatory-networks/${v}`,
                         { state: { searchvalue: v } }
                       );
                     }}
                     cardContentText={cellTypeCards}
-                  />
+                  /> */}
                 </Box>
               </Slide>
-            )}
-            {grnpage === -1 && (
-              <SingleCellBrowser coordinates={coordinates} grntracks />
             )}
           </Container>
         </Grid>
       )}
       {disease === "Cell-type-specific-eQTLs" && (
-        <Grid xs={12}>
-          <Typography
-            type="display"
-            size="medium"
+        <Grid size={12}>
+          <Typography variant="h2"
             mb={1}
             style={{
               fontWeight: 700,
@@ -566,21 +436,12 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
           >
             Cell Type Specific eQTLs
           </Typography>
-          <StyledButton
-            bvariant={qtlpage === -1 ? "filled" : "outlined"}
-            btheme="light"
-            onClick={() => setQtlPage(-1)}
-          >
-            Genome Browser
-          </StyledButton>
-          &nbsp;&nbsp;&nbsp;
-          <StyledButton
-            bvariant={qtlpage === 0 ? "filled" : "outlined"}
-            btheme="light"
+          <Button
+            variant={qtlpage === 0 ? "contained" : "outlined"}
             onClick={() => setQtlPage(0)}
           >
             Cell Types
-          </StyledButton>
+          </Button>
           &nbsp;&nbsp;&nbsp;
           <br />
           <br />
@@ -588,40 +449,35 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
             <>
               <Slide direction="up" in timeout={1000}>
                 <Box>
-                  <HorizontalCard
+                  {/* <HorizontalCard
                     width={500}
                     onCardClick={(v?: string) => {
                       navigate(
-                        `/psychscreen/single-cell/datasets/Cell-type-specific-eQTLs/${v}`,
+                        `/single-cell/datasets/Cell-type-specific-eQTLs/${v}`,
                         { state: { searchvalue: v } }
                       );
                     }}
                     cardContentText={qtlcellTypeCards}
-                  />
+                  /> */}
                 </Box>
               </Slide>
-            </>
-          )}
-          {qtlpage === -1 && (
-            <>
-              <SingleCellBrowser coordinates={coordinates} qtltracks />
             </>
           )}
         </Grid>
       )}
       {disease === "Indiv-cohort-expression-data" && (
-        <Grid xs={12}>
+        <Grid size={12}>
           <Slide direction="up" in timeout={1000}>
             <Box>
-              <HorizontalCard
+              {/* <HorizontalCard
                 width={500}
                 onCardClick={(v?: string) => {
-                  navigate(`/psychscreen/single-cell/${v}`, {
+                  navigate(`/single-cell/${v}`, {
                     state: { searchvalue: v },
                   });
                 }}
                 cardContentText={DISEASE_CARDS}
-              />
+              /> */}
             </Box>
           </Slide>
         </Grid>
@@ -630,94 +486,5 @@ const SingleCellDatasets: React.FC<GridProps> = (props) => {
   );
 };
 
-const BBTrack: React.FC<{
-  data: BigResponseData;
-  url: string;
-  title: string;
-  color?: string;
-  height: number;
-  transform?: string;
-  onHeightChanged?: (height: number) => void;
-  domain: GenomicRange;
-  svgRef?: React.RefObject<SVGSVGElement>;
-}> = ({
-  data,
-  url,
-  title,
-  height,
-  domain,
-  transform,
-  onHeightChanged,
-  svgRef,
-  color,
-}) => {
-  useEffect(
-    () => onHeightChanged && onHeightChanged(height + 40),
-    [height, onHeightChanged]
-  );
-  return (
-    <g transform={transform}>
-      <EmptyTrack
-        height={40}
-        width={1400}
-        transform="translate(0,8)"
-        id=""
-        text={title}
-      />
-      <DenseBigBed
-        width={1400}
-        height={height}
-        domain={domain}
-        id="atc"
-        transform="translate(0,40)"
-        data={data as BigBedData[]}
-        svgRef={svgRef}
-      />
-    </g>
-  );
-};
 
-const Trackset: React.FC<any> = (props) => {
-  const height = useMemo(
-    () => props.tracks.length * 80,
-    [props.tracks, props.coordinates]
-  );
-  const bigRequests = useMemo(
-    () =>
-      props.tracks.map((url) => ({
-        chr1: props.coordinates.chromosome,
-        start: props.coordinates.start,
-        end: props.coordinates.end,
-        chr2: props.coordinates.chromosome,
-        url: url[1],
-        preRenderedWidth: 1400,
-      })),
-    [props.coordinates]
-  );
-  useEffect(() => {
-    props.onHeightChanged && props.onHeightChanged(height);
-  }, [props.onHeightChanged, height, props]);
-  const { data, loading } = useQuery<BigQueryResponse>(BIG_QUERY, {
-    variables: { bigRequests },
-  });
-
-  return loading || (data?.bigRequests.length || 0) < 2 ? (
-    <EmptyTrack width={1400} height={40} transform="" id="" text="Loading..." />
-  ) : (
-    <>
-      {(data?.bigRequests || []).map((data, i) => (
-        <BBTrack
-          height={40}
-          key={props.tracks[i][0]}
-          url={props.tracks[i][1]}
-          domain={props.coordinates}
-          title={props.tracks[i][0]}
-          svgRef={props.svgRef}
-          data={data.data}
-          transform={`translate(0,${i * 70})`}
-        />
-      ))}
-    </>
-  );
-};
 export default SingleCellDatasets;

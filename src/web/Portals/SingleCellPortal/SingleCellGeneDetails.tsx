@@ -1,33 +1,75 @@
-import { useState, useEffect, useMemo } from "react";
-import { useParams, useLocation } from "react-router-dom";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import { Divider, Grid, Box, Tabs } from "@mui/material";
+import {
+  GenomeBrowserView,
+  BROWSER_PAGE_MAX_WIDTH,
+  PORTAL_CONTENT_MAX_WIDTH,
+  SINGLE_CELL_GENE_DEFAULT_TRACK_IDS,
+  createSingleCellGeneBrowserSession,
+} from "../../../genome-browser";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  type SyntheticEvent,
+} from "react";
+import { useParams } from "react-router-dom";
+
+import {
+  Divider,
+  Box,
+  Tabs,
+  Tab,
+  Typography,
+  CircularProgress,
+} from "@mui/material";
+import Grid, { type GridProps } from "@mui/material/Grid";
 
 import { gql, useQuery } from "@apollo/client";
 import SingleCell from "../GenePortal/SingleCell";
 
 import { GeneAutoComplete } from "../GenePortal/GeneAutocomplete";
-import { StyledTab } from "../../Portals/styles";
-import BrowserView from "../../../genome-browser/browserView";
-import {
-  evoConservation,
-  geneTrack,
-  regulatoryFeatures,
-  deepLearnedModels,
-} from "../../../genome-browser/tracks/tracks";
-import {
-  createBrowserStore,
-  createDataStore,
-  createTrackStore,
-  ManhattanPoint,
-  Track,
-} from "genomebrowser-test";
-import {
-  manhattanTrack,
-  useManhattanData,
-} from "../../../genome-browser/useManhattanData";
-import { ldTrack } from "../../../genome-browser/useManhattanData";
-import { useLDQuery } from "../../../genome-browser/useLDQuery";
+import type { GenomicRegion } from "@weng-lab/genomebrowser";
+
+type GeneCoordinatesQueryResponse = {
+  gene: Array<{
+    name: string;
+    coordinates: GenomicRegion;
+  }>;
+};
+
+function SingleCellGeneBrowserPanel({
+  region,
+  visible,
+}: {
+  region: GenomicRegion;
+  visible: boolean;
+}) {
+  const [session] = useState(() => createSingleCellGeneBrowserSession(region));
+  const previousRegionRef = useRef(region);
+
+  useEffect(() => {
+    const previous = previousRegionRef.current;
+    if (
+      previous.chromosome === region.chromosome &&
+      previous.start === region.start &&
+      previous.end === region.end
+    )
+      return;
+
+    previousRegionRef.current = region;
+    session.setRegion(region);
+  }, [region, session]);
+
+  return (
+    <Box sx={{ display: visible ? "block" : "none" }}>
+      <GenomeBrowserView
+        browserStore={session.browserStore}
+        trackStore={session.trackStore}
+        defaultTrackIds={SINGLE_CELL_GENE_DEFAULT_TRACK_IDS}
+      />
+    </Box>
+  );
+}
 
 const GENE_COORDS_QUERY = gql`
   query ($assembly: String!, $name_prefix: [String!]) {
@@ -42,107 +84,45 @@ const GENE_COORDS_QUERY = gql`
     }
   }
 `;
-export const SingleCellGeneDetails = (props) => {
+export const SingleCellGeneDetails = (props: GridProps) => {
   const { gene } = useParams();
-  const { state }: any = useLocation();
-  let { geneid, chromosome, start, end, tabind } = state
-    ? state
-    : { geneid: "", chromosome: "", start: null, end: null, tabind: 0 };
-  const [tabIndex, setTabIndex] = useState(tabind || 0);
-
-  const [gid, setGid] = useState(geneid);
-  const [region, setRegion] = useState({
-    chromosome: chromosome,
-    start: start,
-    end: end,
-  });
-
-  useEffect(() => {
-    setTabIndex(0);
-  }, []);
-
-  useEffect(() => {
-    let { geneid, chromosome, start, end, tabind } = state
-      ? state
-      : { geneid: "", chromosome: "", start: null, end: null, tabind: 0 };
-    setRegion({ chromosome, start, end });
-    setGid(geneid);
-  }, [gene, state]);
-  const { data: geneCoords } = useQuery(GENE_COORDS_QUERY, {
+  const [tabIndex, setTabIndex] = useState(0);
+  const {
+    data: geneCoords,
+    loading: geneCoordsLoading,
+    error: geneCoordsError,
+  } = useQuery<GeneCoordinatesQueryResponse>(GENE_COORDS_QUERY, {
     variables: {
-      name_prefix: [gene],
+      name_prefix: gene ? [gene] : [],
       assembly: "GRCh38",
     },
-    skip: gene === "",
+    skip: !gene,
+    context: { clientName: "staging" },
   });
-  const handleTabChange = (_: any, newTabIndex: number) => {
+  const selectedGene = useMemo(
+    () =>
+      geneCoords?.gene.find(
+        (candidate) => candidate.name.toLowerCase() === gene?.toLowerCase(),
+      ),
+    [gene, geneCoords],
+  );
+  const geneBrowserRegion = useMemo<GenomicRegion | undefined>(() => {
+    if (!selectedGene) return undefined;
+    return {
+      chromosome: selectedGene.coordinates.chromosome,
+      start: Math.max(0, selectedGene.coordinates.start - 20_000),
+      end: selectedGene.coordinates.end + 20_000,
+    };
+  }, [selectedGene]);
+  const handleTabChange = (_: SyntheticEvent, newTabIndex: number) => {
     setTabIndex(newTabIndex);
   };
 
-  const browserStore = useMemo(
-    () =>
-      createBrowserStore({
-        domain: {
-          chromosome:
-            region.chromosome === ""
-              ? geneCoords.gene[0].coordinates.chromosome
-              : region.chromosome,
-          start:
-            (region.start === null
-              ? +geneCoords.gene[0].coordinates.start
-              : +region.start) - 20000,
-          end:
-            (region.end === null
-              ? +geneCoords.gene[0].coordinates.end
-              : +region.end) + 20000,
-        },
-        marginWidth: 100,
-        trackWidth: 1400,
-        multiplier: 3,
-      }),
-    [region]
-  );
-  const [hovered, setHovered] = useState<ManhattanPoint | null>(null);
-  const trackStore = useMemo(
-    () =>
-      createTrackStore([
-        geneTrack(gene),
-        ...regulatoryFeatures,
-        ...deepLearnedModels,
-        {
-          ...manhattanTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        {
-          ...ldTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        ...evoConservation,
-      ]),
-    [setHovered]
-  );
-  const editTrack = trackStore((state) => state.editTrack);
-
-  useLDQuery(hovered, editTrack);
-
-  const dataStore = useMemo(() => createDataStore(), []);
-  useManhattanData(
-    "https://downloads.wenglab.org/pyschscreensumstats/GWAS_fullsumstats/Alzheimers_Bellenguez_meta.formatted.bigBed",
-    browserStore,
-    dataStore
-  );
-
   return (
-    <Grid container {...props} style={{ marginTop: "0.5em" }}>
-      <Grid item sm={1} lg={1.5} />
-      <Grid item sm={9}>
+    <Grid container {...props} style={{ marginTop: "0.5em" }} width="100%">
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Typography
-          type="headline"
-          size="large"
+          variant="h4"
           style={{ marginTop: "-0.6em", marginBottom: "0.2em" }}
         >
           <img
@@ -161,35 +141,30 @@ export const SingleCellGeneDetails = (props) => {
           }}
         >
           <span style={{ marginRight: "10px" }}>Switch to another gene:</span>
-          <GeneAutoComplete
-            navigateto="/psychscreen/single-cell/gene/"
-            gridsize={3.5}
-          />
+          <GeneAutoComplete navigateto="/single-cell/gene/" gridsize={3.5} />
         </div>
       </Grid>
-      <Grid item sm={1} lg={1.5} />
-      <Grid item sm={12} style={{ marginBottom: "10px" }} />
-      <Grid item sm={1} lg={1.5} />
-      <Grid item sm={9}>
-        <Box>
+      <Grid size={{ sm: 12 }} style={{ marginBottom: "10px" }} />
+      <Grid size={12}>
+        <Box sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
           <Tabs value={tabIndex} onChange={handleTabChange}>
-            <StyledTab label="Brain Epigenome Browser" />
-            <StyledTab label="Brain Single Cell Expression" />
+            <Tab label="Brain Single Cell Expression" />
+            <Tab label="Brain Epigenome Browser" />
           </Tabs>
           <Divider />
         </Box>
-        <Box sx={{ padding: 2 }}>
-          {tabIndex === 0 &&
-          (geneCoords ||
-            (region.chromosome !== "" && region.start && region.end)) ? (
-            <Box>
-              <BrowserView
-                browserStore={browserStore}
-                trackStore={trackStore}
-                dataStore={dataStore}
-              />
-            </Box>
-          ) : (
+        <Box
+          sx={{
+            py: 2,
+            px: tabIndex === 1 ? 0 : 2,
+            maxWidth:
+              tabIndex === 1
+                ? BROWSER_PAGE_MAX_WIDTH
+                : PORTAL_CONTENT_MAX_WIDTH,
+            mx: "auto",
+          }}
+        >
+          {tabIndex === 0 && (
             <Box>
               <SingleCell
                 gene={gene || "APOE"}
@@ -198,6 +173,24 @@ export const SingleCellGeneDetails = (props) => {
               />
             </Box>
           )}
+          {geneBrowserRegion ? (
+            <SingleCellGeneBrowserPanel
+              region={geneBrowserRegion}
+              visible={tabIndex === 1}
+            />
+          ) : tabIndex === 1 ? (
+            geneCoordsLoading ? (
+              <Box display="flex" justifyContent="center" p={4}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <Typography color="error">
+                {geneCoordsError
+                  ? `Unable to load browser coordinates for ${gene}.`
+                  : `No browser coordinates found for ${gene}.`}
+              </Typography>
+            )
+          ) : null}
         </Box>
       </Grid>
     </Grid>

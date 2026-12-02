@@ -1,13 +1,13 @@
-import React, { useMemo } from "react";
+import React from "react";
 import {
   BrowserRouter as Router,
+  Navigate,
   Route,
   Routes,
-  Navigate,
+  useLocation,
 } from "react-router-dom";
-import "@weng-lab/psychscreen-ui-components/src/App.css";
-import { ApolloClient, ApolloProvider, InMemoryCache } from "@apollo/client";
-import "./App.css";
+import { ApolloProvider } from "@apollo/client";
+import { apolloClient } from "./graphql/client";
 import { AboutUsPage, HomePage as WebHomePage } from "./web/HomePage";
 import { DownloadsPage } from "./web/DownloadsPage";
 import {
@@ -20,8 +20,6 @@ import SingleCellCellTypeDetails from "./web/Portals/SingleCellPortal/SingleCell
 import DiseaseTraitDetails from "./web/Portals/DiseaseTraitPortal/DiseaseTraitDetails";
 import SingleCellDetails from "./web/Portals/SingleCellPortal/SingleCellDetails";
 import SingleCellDatasets from "./web/Portals/SingleCellPortal/SingleCellDatasets";
-import { HttpLink } from "apollo-link-http";
-import { ApolloLink } from "apollo-link";
 import GeneDetails from "./web/Portals/GenePortal/GeneDetails";
 import GTexUMAP from "./web/Portals/GenePortal/GTexUMAP";
 import SNPDetails from "./web/Portals/SnpPortal/SNPDetails";
@@ -30,10 +28,12 @@ import SingleCellGeneRegulatoryDatasets from "./web/Portals/SingleCellPortal/Sin
 import SingleCellCelltypeQTL from "./web/Portals/SingleCellPortal/SingleCellCelltypeQTL";
 import SingleCelldegdisease from "./web/Portals/SingleCellPortal/SingleCelldegdisease";
 import SingleCelldegdiseasect from "./web/Portals/SingleCellPortal/SingleCelldegdiseasect";
-import GenomeExplorerPage from "./web/Portals/GenomeExplorer/GenomeExplorerPage";
 import { SingleCellGeneDetails } from "./web/Portals/SingleCellPortal/SingleCellGeneDetails";
-import Header from "./web/HomePage/Header";
 import FooterPanel from "./web/HomePage/FooterPanel";
+import { ThemeProvider } from "@mui/material/styles";
+import theme from "./theme";
+import AppBar from "./web/HomePage/AppBar";
+import { getLegacyRouteTarget } from "./legacy-route";
 
 export const PORTALS: [string, React.FC][] = [
   ["/traits", DiseaseTraitPortal],
@@ -42,121 +42,104 @@ export const PORTALS: [string, React.FC][] = [
   ["/single-cell", SingleCellPortal],
 ];
 
-const wengLink = new HttpLink({
-  uri: "https://ga.staging.wenglab.org/graphql",
-});
+const LegacyRouteRedirect: React.FC = () => {
+  const location = useLocation();
+  const target = getLegacyRouteTarget(location);
 
-const openTargetLink = new HttpLink({
-  uri: "https://api.genetics.opentargets.org/graphql",
-});
-
-const psychscreenLink = new HttpLink({
-  uri: "https://psychscreen.api.wenglab.org/graphql",
-});
-
-const LINK = ApolloLink.split(
-  (operation) => operation.getContext().clientName === "opentarget",
-  openTargetLink, // <= apollo will send to this if clientName is "opentarget"
-  ApolloLink.split(
-    (operation) => operation.getContext().clientName === "psychscreen",
-    psychscreenLink,
-    wengLink
-  ) // <= otherwise will send to this
-);
+  return <Navigate replace to={target ?? "/"} />;
+};
 
 const App: React.FC = () => {
-  const client = useMemo(
-    () =>
-      new ApolloClient({
-        link: LINK as any,
-        cache: new InMemoryCache(),
-      }),
-    []
-  );
-
   return (
-    <ApolloProvider client={client}>
-      <Router>
-        <div className="app">
-          <div className="header">
-            <Header />
-          </div>
-          <div className="main">
-            <Routes>
-              <Route
-                path="/"
-                element={<Navigate replace to="/psychscreen" />}
-              />
-              <Route path="/psychscreen" element={<WebHomePage />} />
-              <Route
-                path="/psychscreen/downloads"
-                element={<DownloadsPage />}
-              />
-              <Route path="/psychscreen/aboutus" element={<AboutUsPage />} />
-              <Route
-                path="/psychscreen/traits/:disease"
-                element={<DiseaseTraitDetails />}
-              />
-              <Route
-                path="/psychscreen/single-cell/celltype/:celltype"
-                element={<SingleCellCellTypeDetails />}
-              />
-              <Route
-                path="/psychscreen/single-cell/datasets/Diff-expressed-genes/:disease"
-                element={<SingleCelldegdisease />}
-              />
-              <Route
-                path="/psychscreen/single-cell/datasets/Diff-expressed-genes/:disease/:celltype"
-                element={<SingleCelldegdiseasect />}
-              />
-              <Route
-                path="/psychscreen/single-cell/datasets/Gene-regulatory-networks/:celltype"
-                element={<SingleCellGeneRegulatoryDatasets />}
-              />
-              <Route
-                path="/psychscreen/single-cell/datasets/Cell-type-specific-eQTLs/:celltype"
-                element={<SingleCellCelltypeQTL />}
-              />
-              <Route
-                path="/psychscreen/single-cell/:disease/:gene"
-                element={<SingleCellDotPlot />}
-              />
-              <Route
-                path="/psychscreen/single-cell/:disease"
-                element={<SingleCellDetails />}
-              />
-              <Route
-                path="/psychscreen/single-cell/gene/:gene"
-                element={<SingleCellGeneDetails />}
-              />
-              <Route
-                path="/psychscreen/single-cell/datasets/:disease"
-                element={<SingleCellDatasets />}
-              />
-              <Route path="/psychscreen/gene/:gene" element={<GeneDetails />} />
-              <Route path="/psychscreen/gene/gtexumap" element={<GTexUMAP />} />
-              <Route path="/psychscreen/snp/:snpid" element={<SNPDetails />} />
-              <Route
-                path="/psychscreen/genomebrowser/:chromosome/:start/:end/"
-                element={<GenomeExplorerPage />}
-              >
-                <Route path=":trackset" element={<GenomeExplorerPage />} />
-              </Route>
-              {PORTALS.map((portal, i) => (
+    <ThemeProvider theme={theme}>
+      <ApolloProvider client={apolloClient}>
+        <Router
+          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        >
+          <div className="app">
+            <div className="header">
+              <AppBar />
+            </div>
+            <div className="main">
+              <Routes>
+                <Route path="/" element={<WebHomePage />} />
                 <Route
-                  key={i}
-                  path={`/psychscreen${portal[0] as string}`}
-                  element={React.createElement(portal[1], {})}
+                  path="/downloads"
+                  element={<DownloadsPage />}
                 />
-              ))}
-            </Routes>
+                <Route path="/aboutus" element={<AboutUsPage />} />
+                <Route
+                  path="/traits/:disease"
+                  element={<DiseaseTraitDetails />}
+                />
+                <Route
+                  path="/single-cell/celltype/:celltype"
+                  element={<SingleCellCellTypeDetails />}
+                />
+                <Route
+                  path="/single-cell/datasets/Diff-expressed-genes/:disease"
+                  element={<SingleCelldegdisease />}
+                />
+                <Route
+                  path="/single-cell/datasets/Diff-expressed-genes/:disease/:celltype"
+                  element={<SingleCelldegdiseasect />}
+                />
+                <Route
+                  path="/single-cell/datasets/Gene-regulatory-networks/:celltype"
+                  element={<SingleCellGeneRegulatoryDatasets />}
+                />
+                <Route
+                  path="/single-cell/datasets/Cell-type-specific-eQTLs/:celltype"
+                  element={<SingleCellCelltypeQTL />}
+                />
+                <Route
+                  path="/single-cell/:disease/:gene"
+                  element={<SingleCellDotPlot />}
+                />
+                <Route
+                  path="/single-cell/:disease"
+                  element={<SingleCellDetails />}
+                />
+                <Route
+                  path="/single-cell/gene/:gene"
+                  element={<SingleCellGeneDetails />}
+                />
+                <Route
+                  path="/single-cell/datasets/:disease"
+                  element={<SingleCellDatasets />}
+                />
+                <Route
+                  path="/gene/:gene"
+                  element={<GeneDetails />}
+                />
+                <Route
+                  path="/gene/gtexumap"
+                  element={<GTexUMAP />}
+                />
+                <Route
+                  path="/snp/:snpid"
+                  element={<SNPDetails />}
+                />
+                {PORTALS.map((portal, i) => (
+                  <Route
+                    key={i}
+                    path={portal[0] as string}
+                    element={React.createElement(portal[1], {})}
+                  />
+                ))}
+                <Route
+                  path="/psychscreen/*"
+                  element={<LegacyRouteRedirect />}
+                />
+              </Routes>
+            </div>
+            <div className="footer">
+              <FooterPanel />
+            </div>
           </div>
-          <div className="footer">
-            <FooterPanel />
-          </div>
-        </div>
-      </Router>
-    </ApolloProvider>
+        </Router>
+      </ApolloProvider>
+    </ThemeProvider>
   );
 };
 export default App;

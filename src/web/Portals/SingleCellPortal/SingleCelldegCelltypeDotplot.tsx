@@ -1,9 +1,10 @@
-import { useState, useRef } from "react";
-import { CircularProgress } from "@mui/material";
-import { Grid, FormControl } from "@mui/material";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+﻿import { useState, useRef } from "react";
+import { CircularProgress, Typography } from "@mui/material";
+import { FormControl } from "@mui/material";
+import Grid from "@mui/material/Grid";
+
 import { gql, useQuery } from "@apollo/client";
-import DotPlot from "./DotPlot";
+import { DotPlot, DownloadPlotHandle } from "@weng-lab/visualization";
 import { Select as MUISelect } from "@mui/material";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
@@ -65,9 +66,10 @@ const SingleCelldegCelltypeDotplot = (props) => {
         props.disease === "Bipolar Disorder"
           ? "Bipolar"
           : props.disease === "Autism Specturm Disorder"
-          ? "ASD"
-          : props.disease,
+            ? "ASD"
+            : props.disease,
     },
+    context: { clientName: "staging" },
   });
   const [pValCutoff, setPValCutoff] = useState<number>(0.05);
 
@@ -76,7 +78,7 @@ const SingleCelldegCelltypeDotplot = (props) => {
   };
   const [value, setValue] = useState("log2(fold change)");
 
-  const dotPlotRef = useRef<SVGSVGElement>(null);
+  const dotPlotRef = useRef<DownloadPlotHandle>(null);
 
   const dotplotData =
     !loading && data
@@ -101,10 +103,8 @@ const SingleCelldegCelltypeDotplot = (props) => {
   return (
     <>
       <Grid container mt={2} mb={2} gap={2}>
-        <Grid item>
-          <Typography type="body" size="large">
-            Select Disease:
-          </Typography>
+        <Grid>
+          <Typography variant="body1">Select Disease:</Typography>
           <FormControl sx={{ minWidth: 300 }} style={{ marginTop: "0.5em" }}>
             <InputLabel id="simple-select-helper-label">Disease:</InputLabel>
             <MUISelect
@@ -115,14 +115,18 @@ const SingleCelldegCelltypeDotplot = (props) => {
               onChange={props.handleChange}
             >
               {props.degDiseases.map((d) => {
-                return <MenuItem value={d}>{d}</MenuItem>;
+                return (
+                  <MenuItem key={d} value={d}>
+                    {d}
+                  </MenuItem>
+                );
               })}
             </MUISelect>
           </FormControl>
         </Grid>
         {dotplotData.length >= 50 && (
-          <Grid item>
-            <Typography type="body" size="large">
+          <Grid>
+            <Typography variant="body1">
               Showing top 50 datasets based on{" "}
               {value === "log2(fold change)" ? (
                 <>
@@ -146,7 +150,7 @@ const SingleCelldegCelltypeDotplot = (props) => {
               >
                 {["log2(fold change)", "-log10(p-adj)"].map((d) => {
                   return (
-                    <MenuItem value={d}>
+                    <MenuItem key={d} value={d}>
                       {d === "log2(fold change)" ? (
                         <>
                           log<sub>2</sub>(fold change)
@@ -166,7 +170,7 @@ const SingleCelldegCelltypeDotplot = (props) => {
         )}
       </Grid>
       <Grid container>
-        <Grid item>
+        <Grid>
           <Box width={300}>
             <FormLabel>
               <i>P</i>
@@ -181,7 +185,7 @@ const SingleCelldegCelltypeDotplot = (props) => {
               onChange={(
                 event: Event,
                 value: number | number[],
-                activeThumb: number
+                activeThumb: number,
               ) => setPValCutoff(scale(value as number))} //Sets p value cutoff to scaled value
               getAriaValueText={(value: number, index: number) =>
                 value.toString()
@@ -194,7 +198,7 @@ const SingleCelldegCelltypeDotplot = (props) => {
         </Grid>
       </Grid>
       <Grid container>
-        <Grid item xs={12} minWidth={700}>
+        <Grid size={12} minWidth={700} height={500}>
           {loading || !dotplotData ? (
             <CircularProgress />
           ) : dotplotData.length === 0 ? (
@@ -202,38 +206,28 @@ const SingleCelldegCelltypeDotplot = (props) => {
           ) : (
             <DotPlot
               deg={true}
-              celltype={true}
-              disease={
-                props.disease === "Bipolar Disorder" ? "Bipolar" : props.disease
-              }
-              yaxistitle={props.celltype}
+              xTickFontStyle="italic"
+              data={(dotplotData.length >= 50
+                ? dotplotData
+                    .sort((a, b) =>
+                      value === "log2(fold change)"
+                        ? Math.abs(b.mean_count) - Math.abs(a.mean_count)
+                        : b.expr_frac - a.expr_frac,
+                    )
+                    .slice(0, 50)
+                : dotplotData
+              ).map((k) => ({
+                x: k.gene,
+                y: k.dataset,
+                radius: k.expr_frac,
+                color: k.mean_count,
+                highlighted: k.highlighted,
+              }))}
+              yAxisLabel={props.celltype}
+              yLabelsRight
               showTooltipData={true}
-              dotplotData={
-                dotplotData.length >= 50
-                  ? dotplotData
-                      .sort((a, b) =>
-                        value === "log2(fold change)"
-                          ? Math.abs(b.mean_count) - Math.abs(a.mean_count)
-                          : b.expr_frac - a.expr_frac
-                      )
-                      .slice(0, 50)
-                  : dotplotData
-              }
-              title1={
-                <>
-                  {"-log"}
-                  <tspan baseline-shift="sub">10</tspan>(
-                  <tspan fontStyle="italic">P</tspan>
-                  <tspan baseline-shift="sub">adj</tspan>)
-                </>
-              }
-              title2={
-                <>
-                  {"log"}
-                  <tspan baseline-shift="sub">2</tspan>
-                  {"(fold change)"}
-                </>
-              }
+              radiusTitle="-log10(Padj)"
+              colorTitle="log2(fold change)"
               ref={dotPlotRef}
             />
           )}

@@ -1,6 +1,7 @@
-import React from "react";
-import { Grid, GridProps } from "@mui/material";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+﻿import React from "react";
+import { Typography } from "@mui/material";
+import Grid, { GridProps } from "@mui/material/Grid";
+
 import { useParams } from "react-router-dom";
 import SingleCell, { DATASETS } from "../GenePortal/SingleCell";
 
@@ -10,17 +11,11 @@ const SingleCellDotPlot: React.FC<GridProps> = (props) => {
   return (
     <Grid container>
       <Grid
-        item
-        sm={12}
-        md={12}
-        lg={12}
-        xl={12}
+        size={12}
         style={{ marginBottom: "2em" }}
       >
-        <Typography
+        <Typography variant="body1"
           style={{ marginLeft: "15em", marginTop: "0.1em" }}
-          type="body"
-          size="large"
         >
           {
             DATASETS.get(
@@ -29,7 +24,7 @@ const SingleCellDotPlot: React.FC<GridProps> = (props) => {
           }
         </Typography>
       </Grid>
-      <Grid item sm={12} md={12} lg={12} xl={12} style={{ marginLeft: "15em" }}>
+      <Grid size={12} style={{ marginLeft: "15em" }}>
         {disease && gene && (
           <SingleCell
             selectDatasets={false}

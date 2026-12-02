@@ -1,6 +1,7 @@
 node_modules/
+.next/
+next-env.d.ts
+out/
 build/
-.yarn
-.yarnrc.yml
-.vscode
-package-lock.json
+.env*.local
+.yalc

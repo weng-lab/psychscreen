@@ -1,11 +1,11 @@
-import React from "react";
-import { Box, GridProps } from "@mui/material";
-import {
-  HorizontalCard,
-  Typography,
-} from "@weng-lab/psychscreen-ui-components";
+﻿import React from "react";
+import { Box, Typography } from "@mui/material";
+// import {
+//   HorizontalCard
+// } from "@weng-lab/psychscreen-ui-components";
 import { useParams, useNavigate } from "react-router-dom";
-import { Grid, Container, Slide } from "@mui/material";
+import { Container, Slide } from "@mui/material";
+import Grid, { GridProps } from "@mui/material/Grid";
 
 const diseaseCT = {
   ASD: [
@@ -208,10 +208,8 @@ const SingleCelldegdisease: React.FC<GridProps> = (props) => {
       mr={"auto"}
       maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
     >
-      <Grid item xs={12}>
-        <Typography
-          type="display"
-          size="medium"
+      <Grid size={12}>
+        <Typography variant="h2"
           style={{
             fontWeight: 700,
             fontSize: "36px",
@@ -225,16 +223,16 @@ const SingleCelldegdisease: React.FC<GridProps> = (props) => {
         <br />
         <Slide direction="up" in timeout={1000}>
           <Box>
-            <HorizontalCard
+            {/* <HorizontalCard
               width={500}
               onCardClick={(v?: string) => {
                 navigate(
-                  `/psychscreen/single-cell/datasets/Diff-expressed-genes/${disease}/${v}`,
+                  `/single-cell/datasets/Diff-expressed-genes/${disease}/${v}`,
                   { state: { searchvalue: v } }
                 );
               }}
               cardContentText={diseaseCT[disease!]}
-            />
+            /> */}
           </Box>
         </Slide>
       </Grid>

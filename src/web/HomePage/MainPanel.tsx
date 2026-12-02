@@ -1,24 +1,70 @@
-import React, { useState } from "react";
-import { Box, Stack } from "@mui/material";
+﻿import React from "react";
+import { Box, Stack, Typography } from "@mui/material";
 import BoltIcon from "@mui/icons-material/Bolt";
 import AccessibilityNewIcon from "@mui/icons-material/AccessibilityNew";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import BRAIN from "../../assets/brain.png";
-import MenuItem from "@mui/material/MenuItem";
-import FormControl from "@mui/material/FormControl";
-import Select, { SelectChangeEvent } from "@mui/material/Select";
-import { GeneAutoComplete } from "../Portals/GenePortal/GeneAutocomplete";
-import { DiseaseTraitAutoComplete } from "../Portals/DiseaseTraitPortal/DiseaseTraitAutoComplete";
-import { SnpAutoComplete } from "../Portals/SnpPortal/SnpAutoComplete";
-import Grid2 from "@mui/material/Unstable_Grid2/Grid2";
+
+import { useNavigate } from "react-router-dom";
+import { GenomeSearch, Result } from "@weng-lab/ui-components";
+import { SCREEN_GRAPHQL_PATH } from "../../graphql/client";
+import {
+  DISEASE_OPTIONS,
+  DEFAULT_DISEASE_RESULTS,
+} from "../Portals/DiseaseTraitPortal/DiseaseTraitAutoComplete";
+import { DISEASE_CARDS } from "../Portals/DiseaseTraitPortal/config/constants";
+import {
+  CELLTYPE_OPTIONS,
+  DEFAULT_CELLTYPE_RESULTS,
+} from "../Portals/SingleCellPortal/CelltypeAutoComplete";
+import { DEFAULT_GENE_RESULTS } from "../Portals/GenePortal/GeneAutocomplete";
+import { DEFAULT_SNP_RESULTS } from "../Portals/SnpPortal/SnpAutoComplete";
+import Grid from "@mui/material/Grid";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { CelltypeAutoComplete } from "../Portals/SingleCellPortal/CelltypeAutoComplete";
+
+export const DEFAULT_SEARCH_RESULTS: Result[] = [
+  ...DEFAULT_DISEASE_RESULTS,
+  ...DEFAULT_GENE_RESULTS,
+  ...DEFAULT_SNP_RESULTS,
+  ...DEFAULT_CELLTYPE_RESULTS,
+];
 
 const MainPanel: React.FC = () => {
-  const [selectedPortal, setSelectedPortal] = useState<string>("Gene/b-cCRE");
-  const handleChange = (event: SelectChangeEvent) => {
-    setSelectedPortal(event.target.value);
+  const navigate = useNavigate();
+
+  const onSearchSubmit = (result: Result) => {
+    switch (result.type) {
+      case "Gene":
+        navigate("/gene/" + result.title, {
+          state: {
+            chromosome: result.domain?.chromosome,
+            start: result.domain?.start,
+            end: result.domain?.end,
+          },
+        });
+        break;
+      case "SNP":
+        navigate("/snp/" + result.title, {
+          state: {
+            snpid: result.title,
+            chromosome: result.domain?.chromosome,
+            start: result.domain?.start,
+            end: result.domain?.end,
+          },
+        });
+        break;
+      case "Disease": {
+        const trait = DISEASE_CARDS.find((d) => d.val === result.id);
+        navigate("/traits/" + result.id, {
+          state: { searchvalue: result.id, diseaseDesc: trait?.diseaseDesc },
+        });
+        break;
+      }
+      case "CellType":
+        navigate("/single-cell/celltype/" + result.id, {
+          state: { searchvalue: result.id },
+        });
+        break;
+    }
   };
 
   const theme = useTheme();
@@ -34,17 +80,15 @@ const MainPanel: React.FC = () => {
 
   return (
     <div>
-      <Grid2
+      <Grid
         container
-        xs={12}
+        size={12}
         justifyContent={"space-between"}
         spacing={3}
         mb={4}
       >
-        <Grid2 display={betweenSmLg ? "block" : "none"}>
-          <Typography
-            type="display"
-            size="medium"
+        <Grid display={betweenSmLg ? "block" : "none"}>
+          <Typography variant="h2"
             style={{
               fontWeight: 700,
               fontSize: "44px",
@@ -55,13 +99,11 @@ const MainPanel: React.FC = () => {
             Explore the genetics and epigenetics of human brain development,
             function, and pathophysiology.
           </Typography>
-        </Grid2>
-        <Grid2 xs={12} sm={6} order={{ xs: 2, sm: 1 }} alignSelf={"flex-start"}>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }} order={{ xs: 2, sm: 1 }} alignSelf={"flex-start"}>
           <Stack spacing={3} alignItems={"flex-start"}>
             {!betweenSmLg && (
-              <Typography
-                type="display"
-                size="medium"
+              <Typography variant="h2"
                 style={{
                   fontWeight: 700,
                   fontSize: "44px",
@@ -74,9 +116,7 @@ const MainPanel: React.FC = () => {
               </Typography>
             )}
             <div>
-              <Typography
-                type="body"
-                size="large"
+              <Typography variant="body1"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -88,9 +128,7 @@ const MainPanel: React.FC = () => {
                 <BoltIcon style={{ marginRight: "9px" }} />
                 Powered by the PsychENCODE Consortium
               </Typography>
-              <Typography
-                type="body"
-                size="large"
+              <Typography variant="body1"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -103,28 +141,31 @@ const MainPanel: React.FC = () => {
                 Accessible to all
               </Typography>
             </div>
-            <FormControl variant="standard">
-              <Select value={selectedPortal} onChange={handleChange}>
-                <MenuItem value={"Disease/Trait"}>Disease/Trait</MenuItem>
-                <MenuItem value={"Gene/b-cCRE"}>Gene/b-cCRE</MenuItem>
-                <MenuItem value={"SNP/QTL"}>SNP/QTL</MenuItem>
-                <MenuItem value={"Single-Cell"}>Single-Cell</MenuItem>
-              </Select>
-            </FormControl>
-            {selectedPortal === "Disease/Trait" ? (
-              <DiseaseTraitAutoComplete navigateto="/psychscreen/traits/" />
-            ) : selectedPortal === "Gene/b-cCRE" ? (
-              <GeneAutoComplete navigateto="/psychscreen/gene/" />
-            ) : selectedPortal === "Single-Cell" ? (
-              <CelltypeAutoComplete navigateto="/psychscreen/single-cell/celltype/" />
-            ) : (
-              <SnpAutoComplete navigateto="/psychscreen/snp/" />
-            )}
+            <Typography variant="body1" >
+              Search a gene, SNP, disease/trait, or cell type:
+            </Typography>
+            <GenomeSearch
+              assembly="GRCh38"
+              geneVersion={40}
+              graphqlUrl={SCREEN_GRAPHQL_PATH}
+              queries={["Gene", "SNP"]}
+              staticLists={{ Disease: DISEASE_OPTIONS, CellType: CELLTYPE_OPTIONS }}
+              defaultResults={DEFAULT_SEARCH_RESULTS}
+              onSearchSubmit={onSearchSubmit}
+              size="small"
+              sx={{ width: 400 }}
+              slotProps={{
+                box: { alignItems: "center" },
+                input: {
+                  label: "e.g., APOE, rs2836883, Schizophrenia, Astrocytes",
+                },
+                button: { children: "Search", size: "medium" },
+              }}
+            />
           </Stack>
-        </Grid2>
-        <Grid2
-          xs={12}
-          sm={6}
+        </Grid>
+        <Grid
+          size={{ xs: 12, sm: 6 }}
           order={{ xs: 1, sm: 2 }}
           minHeight={250}
           display={{ xs: "none", sm: "inherit" }} //hide on mobile,
@@ -149,12 +190,12 @@ const MainPanel: React.FC = () => {
               }}
               height={"100%"}
               width={"100%"}
-              src={BRAIN}
+              src="/brain.png"
               alt={"psychSCREEN Brain"}
             />
           </Box>
-        </Grid2>
-      </Grid2>
+        </Grid>
+      </Grid>
     </div>
   );
 };

@@ -1,15 +1,10 @@
-import React from "react";
-import { GridProps, Box, Stack, Divider } from "@mui/material";
+﻿import React from "react";
+import { Box, Stack, Divider, Typography } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
-import DiseaseTrait from "../../assets/disease-trait.png";
-import GeneBCRE from "../../assets/gene-bcre.png";
-import SNPQTL from "../../assets/snp-qtl.png";
-import SingleCell from "../../assets/single-cell.png";
-import UMass from "../../assets/umass.png";
+
 import { useNavigate } from "react-router-dom";
-import { StyledButton } from "../Portals/styles";
-import Grid2 from "@mui/material/Unstable_Grid2";
+import Button from "@mui/material/Button";
+import Grid from "@mui/material/Grid";
 import { ExpandMore } from "@mui/icons-material";
 import { DiseaseTraitAutoComplete } from "../Portals/DiseaseTraitPortal/DiseaseTraitAutoComplete";
 import { GeneAutoComplete } from "../Portals/GenePortal/GeneAutocomplete";
@@ -43,7 +38,7 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
       stats?: string[];
       buttonText: string;
       buttonLink: string;
-      searchComponent?: JSX.Element;
+      searchComponent?: React.ReactElement;
       imageSRC: string;
       imgAltText: string;
     }
@@ -58,11 +53,11 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
       `,
       stats: ["17 total traits cataloged", "5,848 b-cCRE/trait associations"],
       buttonText: "Explore Diseases/Traits",
-      buttonLink: "/psychscreen/traits",
-      imageSRC: DiseaseTrait,
+      buttonLink: "/traits",
+      imageSRC: "/disease-trait.png",
       imgAltText: "Disease/Trait Portal",
       searchComponent: (
-        <DiseaseTraitAutoComplete navigateto="/psychscreen/traits/" showTitle />
+        <DiseaseTraitAutoComplete navigateto="/traits/" showTitle />
       ),
     },
     Gene: {
@@ -79,11 +74,11 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
         "Gene expression and gene regulatory networks across 27 cell types",
       ],
       buttonText: "Explore Genes/b-cCREs",
-      buttonLink: "/psychscreen/gene",
-      imageSRC: GeneBCRE,
+      buttonLink: "/gene",
+      imageSRC: "/gene-bcre.png",
       imgAltText: "Gene b-cCRE portal",
       searchComponent: (
-        <GeneAutoComplete navigateto="/psychscreen/gene/" showTitle />
+        <GeneAutoComplete navigateto="/gene/" showTitle />
       ),
     },
     SNP: {
@@ -100,11 +95,11 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
         "510,062 variants in b-cCREs",
       ],
       buttonText: "Explore SNPs/QTLs",
-      buttonLink: "/psychscreen/snp",
-      imageSRC: SNPQTL,
+      buttonLink: "/snp",
+      imageSRC: "/snp-qtl.png",
       imgAltText: "SNP/QTL Portal",
       searchComponent: (
-        <SnpAutoComplete navigateto="/psychscreen/snp/" showTitle />
+        <SnpAutoComplete navigateto="/snp/" showTitle />
       ),
     },
     SingleCell: {
@@ -120,12 +115,12 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
         "Chromatin accessibility for 344,135 single cells",
       ],
       buttonText: "Explore Single Cells",
-      buttonLink: "/psychscreen/single-cell",
-      imageSRC: SingleCell,
+      buttonLink: "/single-cell",
+      imageSRC: "/single-cell.png",
       imgAltText: "Single cell portal",
       searchComponent: (
         <CelltypeAutoComplete
-          navigateto="/psychscreen/single-cell/celltype/"
+          navigateto="/single-cell/celltype/"
           showTitle
         />
       ),
@@ -139,25 +134,22 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
         at UMass Chan Medical School as a product of the PsychENCODE Consortium.
       `,
       buttonText: "Learn More",
-      buttonLink: "/psychscreen/aboutus",
-      imageSRC: UMass,
+      buttonLink: "/aboutus",
+      imageSRC: "/umass.png",
       imgAltText: "UMass Chan Medical School Logo",
     },
   };
 
   return (
     <div>
-      <Grid2 container xs={12} justifyContent={"space-between"} spacing={10}>
-        <Grid2
-          xs={12}
-          md={6}
+      <Grid container size={12} justifyContent={"space-between"} spacing={10}>
+        <Grid
+          size={{ xs: 12, md: 6 }}
           order={{ xs: 2, md: props.imagePlacement === "right" ? 1 : 2 }}
           alignSelf={"center"}
         >
           <Stack spacing={2} alignItems={"flex-start"}>
-            <Typography
-              type="body"
-              size="medium"
+            <Typography variant="body1"
               style={{
                 fontSize: "20px",
                 lineHeight: "24.4px",
@@ -166,9 +158,7 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
             >
               {portalInfo[props.portal].title}
             </Typography>
-            <Typography
-              type="body"
-              size="medium"
+            <Typography variant="body1"
               style={{
                 fontSize: "16px",
                 lineHeight: "24px",
@@ -180,10 +170,8 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
             </Typography>
             <div>
               {portalInfo[props.portal].stats?.map((stat, i) => (
-                <Typography
+                <Typography variant="body1"
                   key={i}
-                  type="body"
-                  size="large"
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -198,23 +186,21 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
               ))}
             </div>
             {props.mode === "button" ? (
-              <StyledButton
-                bvariant="filled"
-                btheme="light"
+              <Button
+                variant="contained"
                 onClick={() => {
                   navigate(portalInfo[props.portal].buttonLink);
                 }}
               >
                 {portalInfo[props.portal].buttonText}
-              </StyledButton>
+              </Button>
             ) : (
               portalInfo[props.portal].searchComponent
             )}
           </Stack>
-        </Grid2>
-        <Grid2
-          xs={12}
-          md={6}
+        </Grid>
+        <Grid
+          size={{ xs: 12, md: 6 }}
           order={{ xs: 1, md: props.imagePlacement === "right" ? 2 : 1 }}
           minHeight={350}
         >
@@ -241,15 +227,15 @@ export const PortalPanel: React.FC<PortalPanelProps> = (props) => {
               alt={portalInfo[props.portal].imgAltText}
             />
           </Box>
-        </Grid2>
-      </Grid2>
+        </Grid>
+      </Grid>
     </div>
   );
 };
 
-export const PortalsPanel: React.FC<GridProps> = (props) => (
-  <Grid2 container rowSpacing={10}>
-    <Grid2 xs={12}>
+export const PortalsPanel: React.FC = () => (
+  <Grid container rowSpacing={10}>
+    <Grid size={12}>
       <Divider>
         <Stack
           alignItems={"center"}
@@ -260,37 +246,37 @@ export const PortalsPanel: React.FC<GridProps> = (props) => (
           }}
           sx={{ cursor: "pointer" }}
         >
-          <Typography id="Portals" type={"display"} size={"small"}>
+          <Typography variant="h3" id="Portals">
             Portals
           </Typography>
           <ExpandMore />
         </Stack>
       </Divider>
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <PortalPanel portal="Disease" mode="button" imagePlacement={"left"} />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <Divider />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <PortalPanel portal="Gene" mode="button" imagePlacement={"right"} />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <Divider />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <PortalPanel portal="SNP" mode="button" imagePlacement={"left"} />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <Divider />
-    </Grid2>
-    <Grid2 xs={12}>
+    </Grid>
+    <Grid size={12}>
       <PortalPanel portal="SingleCell" mode="button" imagePlacement={"right"} />
-    </Grid2>
-    <Grid2 xs={12} mb={3}>
+    </Grid>
+    <Grid size={12} mb={3}>
       <Divider />
-    </Grid2>
-  </Grid2>
+    </Grid>
+  </Grid>
 );
 export default PortalsPanel;

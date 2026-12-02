@@ -1,13 +1,8 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { gql, useQuery } from "@apollo/client";
 import { associateBy } from "queryz";
-import {
-  CustomizedTable,
-  Typography,
-} from "@weng-lab/psychscreen-ui-components";
-import { CircularProgress } from "@material-ui/core";
-import { Link } from "@mui/material";
-import { DataTable } from "@weng-lab/psychscreen-ui-components";
+import { CircularProgress, Typography } from "@mui/material";
+import { Table, TableColDef } from "@weng-lab/ui-components";
 import { toScientificNotation } from "../DiseaseTraitPortal/utils";
 
 export type GenomicRange = {
@@ -38,7 +33,7 @@ export type LDEntry = {
 
 export function expandCoordinates(
   coordinates: GenomicRange,
-  l = 20000
+  l = 20000,
 ): GenomicRange {
   return {
     chromosome: coordinates.chromosome,
@@ -260,7 +255,7 @@ export function useGenePageData(
   expandedCoordinates: GenomicRange,
   assembly: string,
   name: string,
-  resolvedTranscript?: boolean
+  resolvedTranscript?: boolean,
 ) {
   const { data, loading } = useQuery<GeneQueryResponse>(QUERY, {
     variables: {
@@ -281,7 +276,7 @@ export function useGenePageData(
         id: [
           ...(data?.queriedGene[0]?.fetal_eqtls.eqtls.map((x) => x.snp) || []),
           ...(data?.queriedTranscript[0]?.fetal_isoqtls.isoqtls.map(
-            (x) => x.snp
+            (x) => x.snp,
           ) || []),
         ],
       },
@@ -289,7 +284,7 @@ export function useGenePageData(
         clientName: "psychscreen",
       },
       skip: loading,
-    }
+    },
   );
 
   const coordinates = useMemo(
@@ -300,14 +295,15 @@ export function useGenePageData(
         start: Math.min(...(snpCoordinateResponse.data?.snpQuery.map(x => x.coordinates.start) || [0])),
         end: Math.max(...(snpCoordinateResponse.data?.snpQuery.map(x => x.coordinates.end) || [0]))
     }*/ expandedCoordinates,
-        100000
+        100000,
       ),
-    [expandedCoordinates]
+    [expandedCoordinates],
   );
 
   const snpResponse = useQuery<SNPQueryResponse>(SNP_QUERY, {
     variables: { ...coordinates, coordinates, assembly },
     skip: loading || snpCoordinateResponse.loading,
+    context: { clientName: "staging" },
   });
 
   const groupedTranscripts = useMemo(
@@ -320,7 +316,7 @@ export function useGenePageData(
             (resolvedTranscript ? xx : x).name === name ? "#880000" : "#aaaaaa",
         })),
       })),
-    [resolvedTranscript, name, snpResponse]
+    [resolvedTranscript, name, snpResponse],
   );
 
   return {
@@ -337,7 +333,7 @@ function useGenePageDataWithQTL(
   assembly: string,
   name: string,
   resolvedTranscript?: boolean,
-  geneid?: string
+  geneid?: string,
 ) {
   const { data, loading } = useQuery<GeneQueryResponse>(QUERYQTL, {
     variables: {
@@ -362,7 +358,7 @@ function useGenePageDataWithQTL(
         clientName: "psychscreen",
       },
       skip: !geneid,
-    }
+    },
   );
 
   console.log("qtlsigassocData", qtlsigassocData);
@@ -381,7 +377,7 @@ function useGenePageDataWithQTL(
         clientName: "psychscreen",
       },
       skip: loading || qtlsigassocLoading || !geneid,
-    }
+    },
   );
 
   const coordinates = useMemo(
@@ -392,14 +388,15 @@ function useGenePageDataWithQTL(
         start: Math.min(...(snpCoordinateResponse.data?.snpQuery.map(x => x.coordinates.start) || [0])),
         end: Math.max(...(snpCoordinateResponse.data?.snpQuery.map(x => x.coordinates.end) || [0]))
     }*/ expandedCoordinates,
-        100000
+        100000,
       ),
-    [expandedCoordinates]
+    [expandedCoordinates],
   );
 
   const snpResponse = useQuery<SNPQueryResponse>(SNP_QUERY, {
     variables: { ...coordinates, coordinates, assembly },
     skip: loading || snpCoordinateResponse.loading,
+    context: { clientName: "staging" },
   });
 
   const groupedTranscripts = useMemo(
@@ -412,7 +409,7 @@ function useGenePageDataWithQTL(
             (resolvedTranscript ? xx : x).name === name ? "#880000" : "#aaaaaa",
         })),
       })),
-    [resolvedTranscript, name, snpResponse]
+    [resolvedTranscript, name, snpResponse],
   );
 
   return {
@@ -454,6 +451,130 @@ const QTLSIGASSOC_QUERY = gql`
   }
 `;
 
+const deconqtlColumns: TableColDef[] = [
+  {
+    field: "snpid",
+    headerName: "SNP ID",
+    renderCell: (params) => (
+      <a
+        target="_blank"
+        rel="noopener noreferrer"
+        href={`/snp/${params.value}`}
+        style={{ color: "#0000EE" }}
+      >
+        {params.value}
+      </a>
+    ),
+  },
+  {
+    field: "slope",
+    headerName: "Slope",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "nom_val",
+    headerName: "eQTL nominal p-value",
+    type: "number",
+    renderHeader: () => (
+      <>
+        eQTL nominal<i>P</i>
+      </>
+    ),
+    valueFormatter: (value: number) => toScientificNotation(value, 2),
+  },
+  {
+    field: "adj_beta_pval",
+    headerName: "Adjusted beta pvalue",
+    type: "number",
+    renderHeader: () => (
+      <>
+        Adjusted beta<i>P</i>
+      </>
+    ),
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "r_squared",
+    headerName: "r Squared",
+    type: "number",
+    valueFormatter: (value: number) => value.toFixed(2),
+  },
+  {
+    field: "coordinates",
+    headerName: "Coordinates",
+    valueGetter: (_, row) => `chr${row.snp_chrom}:${row.snp_start}`,
+  },
+  { field: "celltype", headerName: "Cell Type" },
+];
+
+const allQTLsColumns: TableColDef[] = [
+  {
+    field: "id",
+    headerName: "SNP ID",
+    renderCell: (params) => (
+      <a
+        target="_blank"
+        rel="noopener noreferrer"
+        href={`/snp/${params.value}`}
+        style={{ color: "#0000EE" }}
+      >
+        {params.value}
+      </a>
+    ),
+  },
+  {
+    field: "eQTLFdr",
+    headerName: "eQTL FDR",
+    valueGetter: (_, row) =>
+      row.eQTL ? toScientificNotation(row.eQTL.fdr, 2) : 0,
+  },
+  {
+    field: "eQTLNominalPval",
+    headerName: "eQTL nominal p-value",
+    valueGetter: (_, row) => toScientificNotation(row.eQTL.nominal_pval, 2),
+  },
+  {
+    field: "snpCoordinates",
+    headerName: "Coordinates",
+    valueGetter: (_, row) =>
+      `${row.coordinates.chromosome}:${row.coordinates.start}`,
+  },
+  {
+    field: "intersectingCcre",
+    headerName: "Intersecting cCRE",
+    valueGetter: (_, row) =>
+      row.intersecting_ccres.intersecting_ccres[0]?.accession || "--",
+    renderCell: (params) => {
+      const accession =
+        params.row.intersecting_ccres.intersecting_ccres[0]?.accession;
+      return accession ? (
+        <Typography
+          variant="body1"
+          style={{
+            fontSize: "14px",
+            lineHeight: "20px",
+            fontWeight: 400,
+            letterSpacing: "0.1px",
+            marginBottom: "10px",
+          }}
+        >
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href={`https://screen.beta.wenglab.org/search?assembly=GRCh38&accessions=${accession}&page=2`}
+            style={{ color: "#0000EE" }}
+          >
+            {params.row.bcre ? `*${accession}` : accession}
+          </a>
+        </Typography>
+      ) : (
+        <Typography variant="body1">{"--"}</Typography>
+      );
+    },
+  },
+];
+
 const AssociatedxQTL: React.FC<any> = (props) => {
   const [bccre, setbCRE] = useState<
     { accession: string; chrom: string; start: number; end: number }[]
@@ -461,21 +582,22 @@ const AssociatedxQTL: React.FC<any> = (props) => {
 
   const eexpandedCoordinates = useMemo(
     () => expandCoordinates(props.coordinates),
-    [props.coordinates]
+    [props.coordinates],
   );
 
   const { data, loading, snpCoordinateData } = useGenePageDataWithQTL(
     eexpandedCoordinates,
-    "GRCh38" || "",
+    "GRCh38",
     props.name,
     props.resolvedTranscript,
-    props.geneid
+    props.geneid,
   );
 
   const { data: eqtlData, loading: eqtlLoading } = useQuery(DECONQTL_QUERY, {
     variables: {
       geneid: props.geneid,
     },
+    context: { clientName: "staging" },
   });
 
   console.log(props.geneid, "geneid");
@@ -487,58 +609,9 @@ const AssociatedxQTL: React.FC<any> = (props) => {
         geneid: props.geneid,
         qtltype: "eQTL",
       },
-    }
+      context: { clientName: "staging" },
+    },
   );
-
-  const deconqtlColumns = [
-    {
-      header: "SNP ID",
-      value: (x) => x.snpid,
-      render: (d) => (
-        <a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={`/psychscreen/snp/${d.snpid}`}
-        >
-          {d.snpid}
-        </a>
-      ),
-    },
-    {
-      header: "Slope",
-      value: (x) => x.slope.toFixed(2),
-    },
-    {
-      header: "eQTL nominal p-value",
-      HeaderRender: (x) => (
-        <>
-          eQTL nominal<i>P</i>
-        </>
-      ),
-      value: (x) => toScientificNotation(x.nom_val, 2),
-    },
-    {
-      header: "Adjusted beta pvalue",
-      HeaderRender: (x) => (
-        <>
-          Adjusted beta<i>P</i>
-        </>
-      ),
-      value: (x) => x.adj_beta_pval.toFixed(2),
-    },
-    {
-      header: "r Squared",
-      value: (x) => x.r_squared.toFixed(2),
-    },
-    {
-      header: "Coordinates",
-      value: (x) => "chr" + x.snp_chrom + ":" + x.snp_start,
-    },
-    {
-      header: "Cell Type",
-      value: (x) => x.celltype,
-    },
-  ];
 
   const groupedQTLs: Map<string, EQTL> = useMemo(
     () =>
@@ -554,9 +627,9 @@ const AssociatedxQTL: React.FC<any> = (props) => {
           })) ||
           [],
         (x: EQTL) => x.snp,
-        (x) => x
+        (x) => x,
       ),
-    [qtlsigassocData]
+    [qtlsigassocData],
   );
   const allQTLs = useMemo(
     () =>
@@ -566,79 +639,8 @@ const AssociatedxQTL: React.FC<any> = (props) => {
       })) ||
       //.sort((a, b) => a.eQTL.fdr - b.eQTL.fdr)
       [],
-    [snpCoordinateData, groupedQTLs]
+    [snpCoordinateData, groupedQTLs],
   );
-
-  const allQTLsColumns = [
-    {
-      header: "SNP ID",
-      value: (x) => x.id,
-      render: (d) => (
-        <a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={`/psychscreen/snp/${d.id}`}
-        >
-          {d.id}
-        </a>
-      ),
-    },
-    {
-      header: "eQTL FDR",
-      value: (x) => (x.eQTL ? toScientificNotation(x.eQTL.fdr, 2) : 0),
-    },
-    {
-      header: "eQTL nominal p-value",
-      value: (x) => toScientificNotation(x.eQTL.nominal_pval, 2),
-    },
-    {
-      header: "Coordinates",
-      value: (x) => `${x.coordinates.chromosome}:${x.coordinates.start}`,
-    },
-    {
-      header: "Intersecting cCRE",
-      value: (x) =>
-        x.intersecting_ccres.intersecting_ccres[0]?.accession || "--",
-      render: (x) =>
-        x.intersecting_ccres.intersecting_ccres[0]?.accession ? (
-          <Typography
-            type="body"
-            size="medium"
-            style={{
-              fontSize: "14px",
-              lineHeight: "20px",
-              fontWeight: 400,
-              letterSpacing: "0.1px",
-              marginBottom: "10px",
-            }}
-          >
-            {x.bcre ? (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={`https://screen.beta.wenglab.org/search?assembly=GRCh38&accessions=${x.intersecting_ccres.intersecting_ccres[0]?.accession}&page=2`}
-              >
-                {"*" + x.intersecting_ccres.intersecting_ccres[0]?.accession}
-              </a>
-            ) : (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={`https://screen.beta.wenglab.org/search?assembly=GRCh38&accessions=${x.intersecting_ccres.intersecting_ccres[0]?.accession}&page=2`}
-              >
-                {x.intersecting_ccres.intersecting_ccres[0]?.accession}
-              </a>
-            )}
-          </Typography>
-        ) : (
-          <>
-            <Typography type="body" size="medium">
-              {"--"}
-            </Typography>
-          </>
-        ),
-    },
-  ];
 
   useEffect(() => {
     fetch("https://downloads.wenglab.org/union_bCREs.bed")
@@ -646,7 +648,7 @@ const AssociatedxQTL: React.FC<any> = (props) => {
       .then((x: string) => {
         const q = x.split("\n");
         const bcres = q.map((a) => {
-          let r = a.split("\t");
+          const r = a.split("\t");
           return {
             accession: r[4],
             chrom: r[0],
@@ -659,7 +661,7 @@ const AssociatedxQTL: React.FC<any> = (props) => {
   }, []);
   if (!loading && allQTLs && allQTLs.length === 0)
     return (
-      <Typography type="body" size="large">
+      <Typography variant="body1">
         No eQTLs or linked candidate brain candidate cis-Regulatory Elements
         (b-cCREs) were identified for this gene.
       </Typography>
@@ -673,10 +675,11 @@ const AssociatedxQTL: React.FC<any> = (props) => {
         <>
           {allQTLs && allQTLs.length > 0 && (
             <>
-              <Typography type="headline" size="small">
+              <Typography variant="h6">
                 {`The following eQTLs have been identified for ${props.name} by PsychENCODE:`}
               </Typography>
-              <DataTable
+              <Table
+                label="eQTLs (PsychENCODE)"
                 columns={allQTLsColumns}
                 rows={allQTLs.map((x) => {
                   return {
@@ -686,12 +689,15 @@ const AssociatedxQTL: React.FC<any> = (props) => {
                       bccre.find(
                         (b) =>
                           b.accession ===
-                          x.intersecting_ccres.intersecting_ccres[0]?.accession
+                          x.intersecting_ccres.intersecting_ccres[0]?.accession,
                       ),
                   };
                 })}
+                getRowId={(row) => row.id}
+                divHeight={{ height: 750, maxHeight: 750 }}
+                emptyTableFallback="No eQTLs found"
               />
-              <Typography type={"label"} size="small">
+              <Typography variant="caption">
                 {`cCREs prefixed with an asterisk are candidate brain candidate cis-Regulatory Elements (b-cCREs)`}
               </Typography>
               <br />
@@ -700,12 +706,16 @@ const AssociatedxQTL: React.FC<any> = (props) => {
           )}
           {eqtlData && eqtlData.deconqtlsQuery.length > 0 && (
             <>
-              <Typography type="headline" size="small">
+              <Typography variant="h6">
                 {`The following decon-eQTLs (Liu) have been identified for ${props.name} by PsychENCODE:`}
               </Typography>
-              <DataTable
+              <Table
+                label="Decon-eQTLs (Liu)"
                 columns={deconqtlColumns}
                 rows={eqtlData.deconqtlsQuery}
+                getRowId={(row) => `${row.snpid}-${row.celltype}`}
+                divHeight={{ height: 750, maxHeight: 750 }}
+                emptyTableFallback="No decon-eQTLs found"
               />
             </>
           )}

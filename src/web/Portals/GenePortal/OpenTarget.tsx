@@ -1,12 +1,14 @@
-import { gql, useQuery } from "@apollo/client";
-import React, { useMemo } from "react";
+import { Typography } from "@mui/material";
+import React, { useEffect, useMemo, useState } from "react";
 import CircularProgress from "@mui/material/CircularProgress";
-import {
-  CustomizedTable,
-  Typography,
-} from "@weng-lab/psychscreen-ui-components";
+// import {
+//   CustomizedTable
+// } from "@weng-lab/psychscreen-ui-components";
 
-const OpenTargetQuery = gql`
+const OPEN_TARGETS_GRAPHQL_ENDPOINT =
+  "https://api.genetics.opentargets.org/graphql";
+
+const OPEN_TARGETS_QUERY = `
   query GenePageQuery($geneId: String!) {
     geneInfo(geneId: $geneId) {
       id
@@ -155,21 +157,55 @@ type OpenTargetsQueryResponse = {
 };
 
 export function useOpenTargetsData(geneID: string) {
-  const { data, loading } = useQuery<OpenTargetsQueryResponse>(
-    OpenTargetQuery,
-    {
-      variables: {
-        geneId: geneID, //.split('.')[0]
-      },
-      context: {
-        clientName: "opentarget",
-      },
-    }
-  );
+  const [data, setData] = useState<OpenTargetsQueryResponse>();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchData = async () => {
+      setLoading(true);
+
+      try {
+        const response = await fetch(OPEN_TARGETS_GRAPHQL_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            query: OPEN_TARGETS_QUERY,
+            variables: { geneId: geneID },
+          }),
+          signal: controller.signal,
+        });
+        const result = (await response.json()) as {
+          data?: OpenTargetsQueryResponse;
+          errors?: { message: string }[];
+        };
+
+        if (!response.ok || result.errors?.length || !result.data) {
+          throw new Error(
+            result.errors?.map((error) => error.message).join("; ") ||
+              `OpenTargets request failed with status ${response.status}`,
+          );
+        }
+
+        if (!controller.signal.aborted) setData(result.data);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("Failed to fetch OpenTargets data", error);
+          setData(undefined);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    void fetchData();
+    return () => controller.abort();
+  }, [geneID]);
 
   return {
     data: { ...data },
-    loading: loading,
+    loading,
   };
 }
 
@@ -199,6 +235,7 @@ const OpenTarget: React.FC<any> = (props) => {
                 target={"_blank"}
                 rel={"noreferrer noopener"}
                 href={`https://genetics.opentargets.org/study/${q.study.studyId}`}
+                style={{ color: "#0000EE" }}
               >
                 {q.study.studyId}
               </a>
@@ -216,6 +253,7 @@ const OpenTarget: React.FC<any> = (props) => {
                 target={"_blank"}
                 rel={"noreferrer noopener"}
                 href={`http://europepmc.org/article/MED/${q.study.pmid}`}
+                style={{ color: "#0000EE" }}
               >
                 {q.study.pubAuthor}
               </a>
@@ -236,6 +274,7 @@ const OpenTarget: React.FC<any> = (props) => {
                 target={"_blank"}
                 rel={"noreferrer noopener"}
                 href={`https://genetics.opentargets.org/variant/${q.variant.id}`}
+                style={{ color: "#0000EE" }}
               >
                 {q.variant.id}
               </a>
@@ -279,6 +318,7 @@ const OpenTarget: React.FC<any> = (props) => {
                 target={"_blank"}
                 rel={"noreferrer noopener"}
                 href={`https://genetics.opentargets.org/study-locus/${q.study.studyId}/${q.variant.id}`}
+                style={{ color: "#0000EE" }}
               >
                 Gene Prioritisation
               </a>
@@ -291,9 +331,7 @@ const OpenTarget: React.FC<any> = (props) => {
   if (loading)
     return (
       <>
-        <Typography
-          type="body"
-          size="large"
+        <Typography variant="body1"
           style={{
             display: "flex",
             alignItems: "center",
@@ -312,12 +350,12 @@ const OpenTarget: React.FC<any> = (props) => {
 
   return (
     <>
-      {
+      {/* {
         <CustomizedTable
           style={{ width: "max-content" }}
           tabledata={formattedData}
         />
-      }
+      } */}
     </>
   );
 };

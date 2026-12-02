@@ -1,8 +1,9 @@
-import { gql, useQuery } from "@apollo/client";
-import { CircularProgress, Grid } from "@mui/material";
+﻿import { gql, useQuery } from "@apollo/client";
+import { CircularProgress, Typography } from "@mui/material";
+import Grid from "@mui/material/Grid";
 import * as React from "react";
-import DotPlot from "../SingleCellPortal/DotPlot";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+import { DotPlot, DownloadPlotHandle } from "@weng-lab/visualization";
+
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import FormControl from "@mui/material/FormControl";
@@ -96,11 +97,12 @@ export const DegExpression = (props) => {
       gene: props.gene,
       disease: dataset,
     },
+    context: { clientName: "staging" },
   });
   const handleChange = (event) => {
     setDataset(event.target.value);
   };
-  const dotPlotRef = React.useRef<SVGSVGElement>(null);
+  const dotPlotRef = React.useRef<DownloadPlotHandle>(null);
   let keys = Array.from(DATASETS.keys());
   const dotplotData =
     !loading && data
@@ -124,28 +126,13 @@ export const DegExpression = (props) => {
   return (
     <>
       <Grid container>
-        <Grid
-          item
-          sm={12}
-          md={12}
-          lg={12}
-          xl={12}
-          style={{ marginBottom: "2em", marginTop: "2em" }}
-        >
+        <Grid size={12} style={{ marginBottom: "2em", marginTop: "2em" }}>
           {
             <>
-              <Grid
-                item
-                sm={12}
-                md={12}
-                lg={12}
-                xl={12}
-                style={{ marginBottom: "2em" }}
-              >
+              <Grid size={12} style={{ marginBottom: "2em" }}>
                 <Typography
+                  variant="body1"
                   style={{ marginLeft: "1em", marginTop: "0.1em" }}
-                  type="body"
-                  size="large"
                 >
                   Select PsychENCODE Dataset:
                 </Typography>
@@ -185,31 +172,24 @@ export const DegExpression = (props) => {
           ) : dotplotData.length == 0 ? (
             <>{"No data available for " + props.gene}</>
           ) : (
-            <>
+            <div style={{ height: 250 }}>
               <DotPlot
                 deg={true}
-                disease={dataset}
-                yaxistitle={props.gene}
+                data={dotplotData.map((k) => ({
+                  x: k.celltype,
+                  y: k.dataset,
+                  radius: k.expr_frac,
+                  color: k.mean_count,
+                  highlighted: k.highlighted,
+                }))}
+                yAxisLabel={props.gene}
+                yLabelsRight
                 showTooltipData
-                dotplotData={dotplotData}
-                title1={
-                  <>
-                    {"-log"}
-                    <tspan baseline-shift="sub">10</tspan>(
-                    <tspan fontStyle="italic">P</tspan>
-                    <tspan baseline-shift="sub">adj</tspan>)
-                  </>
-                }
-                title2={
-                  <>
-                    {"log"}
-                    <tspan baseline-shift="sub">2</tspan>
-                    {"(fold change)"}
-                  </>
-                }
+                radiusTitle="-log10(Padj)"
+                colorTitle="log2(fold change)"
                 ref={dotPlotRef}
               />
-            </>
+            </div>
           )}
         </Grid>
       </Grid>

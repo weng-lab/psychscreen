@@ -1,53 +1,112 @@
+// @refresh reset
+import {
+  DISEASE_MANHATTAN_TRACK_ID,
+  DISEASE_LD_TRACK_ID,
+} from "../../../genome-browser/sessions";
+import { attachLDInteractions } from "../../../genome-browser/modules/ld/interactions";
+import {
+  createLDSelectionStore,
+  LDSelectionProvider,
+} from "../../../genome-browser/modules/ld/selection";
+import {
+  GenomeBrowserView,
+  BROWSER_PAGE_MAX_WIDTH,
+  PORTAL_CONTENT_MAX_WIDTH,
+  DISEASE_TRAIT_DEFAULT_TRACK_IDS,
+  createDiseaseTraitBrowserSession,
+} from "../../../genome-browser";
 /**
  * @Jonathan 5/3/24 -
  */
 
 import { useParams } from "react-router-dom";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Divider, Stack } from "@mui/material";
-import Grid from "@mui/material/Unstable_Grid2";
-import { Typography } from "@weng-lab/psychscreen-ui-components";
+import { Stack, Typography } from "@mui/material";
+import Grid from "@mui/material/Grid";
+
 import GeneAssociations from "./GeneAssociations";
 import AssociatedSnpQtl, { GWAS_SNP } from "./AssociatedSnpQtl";
 import DiseaseIntersectingSnpsWithccres from "./DiseaseIntersectingSnpsWithccres";
 import {
   DISEASE_CARDS,
-  FULLSUMSTAT_URL_MAP,
   URL_CHROM_MAP,
   URL_MAP,
+  FULLSUMSTAT_URL_MAP,
 } from "./config/constants";
 import { gql, useQuery } from "@apollo/client";
-import { riskLoci, toScientificNotation } from "./utils";
+import { diseaseRiskLocusHighlights, riskLoci } from "./utils";
 import RiskLocusView from "./RiskLoci";
-import { GenomicRange } from "../GenePortal/AssociatedxQTL";
-import Browser from "./Browser";
+import type { GenomicRange } from "../GenePortal/AssociatedxQTL";
 import SignifcantSNPs, { traitKey, useSNPs } from "./SignificantSNPs";
-import { StyledButton } from "../../Portals/styles";
-import {
-  createTrackStore,
-  createBrowserStore,
-  Domain,
-  createDataStore,
-  DisplayMode,
-  TrackType,
-  ManhattanTrackConfig,
-  LDTrackConfig,
-  ManhattanPoint,
-  DataStoreInstance,
-  BrowserStoreInstance,
-  useCustomData,
-  Chromosome,
-} from "genomebrowser-test";
-import BrowserView from "../../../genome-browser/browserView";
-import {
-  deepLearnedModels,
-  evoConservation,
-  geneTrack,
-  regulatoryFeatures,
-} from "../../../genome-browser/tracks/tracks";
-import { useManhattanData } from "../../../genome-browser/useManhattanData";
-import { useLDQuery } from "../../../genome-browser/useLDQuery";
+import Button from "@mui/material/Button";
+import type { GenomicRegion, Highlight } from "@weng-lab/genomebrowser";
+
+function DiseaseTraitBrowserPanel({
+  region,
+  cytobandMarkers,
+  visible,
+  gwas,
+}: {
+  region: GenomicRegion;
+  cytobandMarkers?: readonly Highlight[];
+  visible: boolean;
+  gwas?: { url: string; title: string };
+}) {
+  const [session] = useState(() =>
+    createDiseaseTraitBrowserSession(region, gwas),
+  );
+
+  const [selectionStore] = useState(createLDSelectionStore);
+  const hasGwas = Boolean(gwas);
+  useEffect(() => {
+    if (!hasGwas) return;
+    const controller = attachLDInteractions({
+      useTrackStore: session.trackStore,
+      manhattanTrackId: DISEASE_MANHATTAN_TRACK_ID,
+      ldTrackId: DISEASE_LD_TRACK_ID,
+      selectionStore,
+    });
+    const unsubscribe = session.browserStore.subscribe((state, previous) => {
+      if (
+        state.region.chromosome !== previous.region.chromosome ||
+        state.region.start !== previous.region.start ||
+        state.region.end !== previous.region.end
+      )
+        controller.clearHover();
+    });
+    return () => {
+      unsubscribe();
+      controller.dispose();
+    };
+  }, [session, selectionStore, hasGwas]);
+
+  const previousRegionRef = useRef(region);
+  useEffect(() => {
+    const previous = previousRegionRef.current;
+    if (
+      previous.chromosome === region.chromosome &&
+      previous.start === region.start &&
+      previous.end === region.end
+    )
+      return;
+    previousRegionRef.current = region;
+    session.setRegion(region);
+  }, [region, session]);
+
+  return (
+    <Stack sx={{ display: visible ? "block" : "none" }}>
+      <LDSelectionProvider value={selectionStore}>
+        <GenomeBrowserView
+          browserStore={session.browserStore}
+          trackStore={session.trackStore}
+          defaultTrackIds={DISEASE_TRAIT_DEFAULT_TRACK_IDS}
+          cytobandMarkers={cytobandMarkers}
+        />
+      </LDSelectionProvider>
+    </Stack>
+  );
+}
 
 const AssociatedSnpQuery = gql`
   query gwassnpAssoQuery(
@@ -188,6 +247,7 @@ function useLoci(trait: string) {
         },
       ],
     },
+    context: { clientName: "staging" },
   });
 
   const loci = useMemo(() => {
@@ -201,7 +261,7 @@ function useLoci(trait: string) {
           start: x.start,
           end: x.stop,
           p: Math.min(...x.association_p_val),
-        })) || []
+        })) || [],
       );
     const d = data as {
       bigRequests: [{ data: (GenomicRange & { name: string; chr: string })[] }];
@@ -213,89 +273,64 @@ function useLoci(trait: string) {
           start: x.start,
           end: x.end,
           p: Math.exp(-+x.name.split("_")[1]),
-        })
+        }),
       ) || [],
-      trait
+      trait,
     );
-  }, [data]);
+  }, [data, trait]);
 
   return { loci, loading, data };
 }
 
-const ldTrack: LDTrackConfig = {
-  id: "ld",
-  title: "LD",
-  trackType: TrackType.LDTrack,
-  displayMode: DisplayMode.GenericLD,
-  height: 50,
-  titleSize: 12,
-  color: "#7c97c4",
-};
-
-const manhattanTrack: ManhattanTrackConfig = {
-  id: "manhattan",
-  title: "Manhattan",
-  trackType: TrackType.Manhattan,
-  displayMode: DisplayMode.Scatter,
-  height: 75,
-  titleSize: 12,
-  color: "#7c97c4",
-  cutoffLabel: "5e-8",
-};
-
 const DiseaseTraitDetails: React.FC = () => {
   const { disease } = useParams();
   const [page, setPage] = useState<number>(-1);
-  const { state }: any = useLocation();
-  const { searchvalue, diseaseDesc } = state
-    ? state
-    : { searchvalue: "", diseaseDesc: "" };
-
-  const [gwasLocusSNPs, setGwasLocusSNPs] = useState<{
-    SNPCount: number;
-    minimump: number;
-    coordinates: GenomicRange;
+  const [selectedBrowserRegion, setSelectedBrowserRegion] = useState<{
+    disease?: string;
+    region: GenomicRegion;
   }>();
-  //This needs to be set to the diseases first risk loci
-  const [browserCoordinates, setBrowserCoordinates] = useState<GenomicRange>({
-    chromosome: "chr1",
-    start: 161033654,
-    end: 161317875,
-  });
-
-  const navigateBrowser = useCallback(
-    (
-      coordinates: GenomicRange,
-      gwasLocusSNPs?: { SNPCount: number; minimump: number }
-    ) => {
-      if (gwasLocusSNPs) {
-        setGwasLocusSNPs({ ...gwasLocusSNPs, coordinates: coordinates });
-      }
-      setBrowserCoordinates(coordinates);
-      setPage(3);
-    },
-    []
-  );
+  const { state } = useLocation() as {
+    state: { diseaseDesc?: string } | null;
+  };
+  const diseaseDesc = state?.diseaseDesc ?? "";
 
   const diseaseLabel =
     disease && DISEASE_CARDS.find((d) => d.val === disease)?.cardLabel;
-  const summaryStatisticsURL = disease
-    ? FULLSUMSTAT_URL_MAP[disease].startsWith("gs") ||
-      FULLSUMSTAT_URL_MAP[disease].startsWith("https")
-      ? FULLSUMSTAT_URL_MAP[disease]
-      : `https://downloads.wenglab.org/psychscreen-summary-statistics/${URL_MAP[disease]}.bigBed`
-    : "https://downloads.wenglab.org/psychscreen-summary-statistics/autism.bigBed";
 
   const { loci, data } = useLoci(disease || "");
+  const riskLocusMarkers = useMemo(
+    () => diseaseRiskLocusHighlights(disease || "", loci || []),
+    [disease, loci],
+  );
+  const locusCoordinates = useMemo<GenomicRegion | undefined>(() => {
+    const firstLocus = loci?.[0];
+    if (!firstLocus?.chromosome) return undefined;
 
-  useEffect(() => {
-    loci &&
-      setBrowserCoordinates({
-        chromosome: loci[0].chromosome,
-        start: loci[0].start + 1500000,
-        end: loci[0].end - 1500000,
-      });
+    return {
+      chromosome: firstLocus.chromosome,
+      start: firstLocus.start + 1_500_000,
+      end: firstLocus.end - 1_500_000,
+    };
   }, [loci]);
+  const defaultBrowserCoordinates = useMemo<GenomicRegion | undefined>(() => {
+    if (!locusCoordinates) return undefined;
+
+    const range = locusCoordinates.end - locusCoordinates.start;
+    if (range < 4_000_000) return locusCoordinates;
+
+    const midpoint = Math.floor(
+      (locusCoordinates.start + locusCoordinates.end) / 2,
+    );
+    return {
+      chromosome: locusCoordinates.chromosome,
+      start: midpoint - 2_000_000,
+      end: midpoint + 2_000_000,
+    };
+  }, [locusCoordinates]);
+  const browserCoordinates =
+    selectedBrowserRegion && selectedBrowserRegion.disease === disease
+      ? selectedBrowserRegion.region
+      : defaultBrowserCoordinates;
 
   const { data: genesdata } = useQuery(AssociatedGenesQuery, {
     variables: {
@@ -303,6 +338,7 @@ const DiseaseTraitDetails: React.FC = () => {
       //  limit: 1000,
       skip: disease === "",
     },
+    context: { clientName: "staging" },
   });
   const { data: gwasIntersectingSnpWithCcresData } = useQuery(
     GwasIntersectingSnpswithCcresQuery,
@@ -311,7 +347,8 @@ const DiseaseTraitDetails: React.FC = () => {
         disease: disease,
       },
       skip: disease === "",
-    }
+      context: { clientName: "staging" },
+    },
   );
   const { data: adultgwasIntersectingSnpWithBcresData } = useQuery(
     GwasIntersectingSnpswithBcresQuery,
@@ -321,7 +358,8 @@ const DiseaseTraitDetails: React.FC = () => {
         bcre_group: "adult",
       },
       skip: disease === "",
-    }
+      context: { clientName: "staging" },
+    },
   );
   const { data: fetalgwasIntersectingSnpWithBcresData } = useQuery(
     GwasIntersectingSnpswithBcresQuery,
@@ -331,69 +369,14 @@ const DiseaseTraitDetails: React.FC = () => {
         bcre_group: "fetal",
       },
       skip: disease === "",
-    }
+      context: { clientName: "staging" },
+    },
   );
   const trait = disease ? URL_MAP[disease] : "";
   const significantSNPs = useSNPs(traitKey(trait));
   const gassoc =
     genesdata &&
     genesdata.genesAssociationsQuery.filter((g) => g.dge_fdr <= 0.05);
-
-  const [hovered, setHovered] = useState<ManhattanPoint | null>(null);
-
-  const browserStore = useMemo(
-    () =>
-      createBrowserStore({
-        domain: browserCoordinates as Domain,
-        marginWidth: 100,
-        trackWidth: 1400,
-        multiplier: 3,
-      }),
-    []
-  );
-  const trackStore = useMemo(
-    () =>
-      createTrackStore([
-        geneTrack(undefined),
-        ...regulatoryFeatures,
-        ...deepLearnedModels,
-        {
-          ...manhattanTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        {
-          ...ldTrack,
-          onHover: (item) => {
-            setHovered(item);
-          },
-        },
-        ...evoConservation,
-      ]),
-    [setHovered]
-  );
-  const editTrack = trackStore((state) => state.editTrack);
-
-  useLDQuery(hovered, editTrack);
-
-  const dataStore = useMemo(() => createDataStore(), []);
-  useManhattanData(summaryStatisticsURL, browserStore, dataStore);
-
-  const setDomain = browserStore((state) => state.setDomain);
-  useEffect(() => {
-    const range = browserCoordinates.end - browserCoordinates.start;
-    const midpoint = (browserCoordinates.start + browserCoordinates.end) / 2;
-    if (range >= 4000000) {
-      setDomain({
-        chromosome: browserCoordinates.chromosome as Chromosome,
-        start: midpoint - 2000000,
-        end: midpoint + 2000000,
-      });
-    } else {
-      setDomain(browserCoordinates as Domain);
-    }
-  }, [browserCoordinates]);
 
   return (
     <Grid
@@ -403,12 +386,11 @@ const DiseaseTraitDetails: React.FC = () => {
       mb={8}
       ml={"auto"}
       mr={"auto"}
-      maxWidth={{ xl: "65%", lg: "75%", md: "85%", sm: "90%", xs: "90%" }}
+      width="100%"
     >
-      <Grid xs={12}>
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Typography
-          type="display"
-          size="medium"
+          variant="h2"
           style={{
             fontWeight: 700,
             fontSize: "48px",
@@ -419,10 +401,9 @@ const DiseaseTraitDetails: React.FC = () => {
           {diseaseLabel}
         </Typography>
       </Grid>
-      <Grid xs={12}>
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Typography
-          type="body"
-          size="large"
+          variant="body1"
           style={{
             fontSize: "16px",
             lineHeight: "24px",
@@ -443,79 +424,91 @@ const DiseaseTraitDetails: React.FC = () => {
           )}
         </Typography>
       </Grid>
-      <Grid xs={12}>
+      <Grid size={12} sx={{ maxWidth: PORTAL_CONTENT_MAX_WIDTH, mx: "auto" }}>
         <Stack direction="row" spacing={1}>
-          <StyledButton
-            bvariant={page === -1 ? "filled" : "outlined"}
-            btheme="light"
+          <Button
+            variant={page === -1 ? "contained" : "outlined"}
             onClick={() => setPage(-1)}
           >
             GWAS Locus Overview
-          </StyledButton>
+          </Button>
           {gassoc && gassoc.length > 0 && (
-            <StyledButton
-              bvariant={page === 0 ? "filled" : "outlined"}
-              btheme="light"
+            <Button
+              variant={page === 0 ? "contained" : "outlined"}
               onClick={() => {
                 setPage(0);
               }}
             >
               Gene Associations (TWAS)
-            </StyledButton>
+            </Button>
           )}
           {data &&
             (data as { gwassnpAssociationsQuery: GWAS_SNP[] })
               .gwassnpAssociationsQuery?.length > 0 && (
-              <StyledButton
-                bvariant={page === 1 ? "filled" : "outlined"}
-                btheme="light"
+              <Button
+                variant={page === 1 ? "contained" : "outlined"}
                 onClick={() => {
                   setPage(1);
                 }}
               >
                 Associated SNPs &amp; QTLs
-              </StyledButton>
+              </Button>
             )}
           {gwasIntersectingSnpWithCcresData &&
             adultgwasIntersectingSnpWithBcresData &&
             fetalgwasIntersectingSnpWithBcresData &&
             gwasIntersectingSnpWithCcresData.gwasintersectingSnpsWithCcreQuery
               .length > 0 && (
-              <StyledButton
-                bvariant={page === 2 ? "filled" : "outlined"}
-                btheme="light"
+              <Button
+                variant={page === 2 ? "contained" : "outlined"}
                 onClick={() => setPage(2)}
               >
                 Associated SNPs in locus
-              </StyledButton>
+              </Button>
             )}
           {browserCoordinates && (
-            <StyledButton
-              bvariant={page === 3 ? "filled" : "outlined"}
-              btheme="light"
+            <Button
+              variant={page === 3 ? "contained" : "outlined"}
               onClick={() => setPage(3)}
             >
               Brain Epigenome Browser
-            </StyledButton>
+            </Button>
           )}
           {/* Unused, can I remove? */}
           {significantSNPs && significantSNPs.length > 0 && 0 > 1 && (
-            <StyledButton
-              bvariant={page === 4 ? "filled" : "outlined"}
-              btheme="light"
+            <Button
+              variant={page === 4 ? "contained" : "outlined"}
               onClick={() => setPage(4)}
             >
               Prioritized risk variants
-            </StyledButton>
+            </Button>
           )}
         </Stack>
       </Grid>
-      <Grid xs={12}>
+      <Grid
+        size={12}
+        sx={{
+          maxWidth:
+            page === 3 ? BROWSER_PAGE_MAX_WIDTH : PORTAL_CONTENT_MAX_WIDTH,
+          mx: "auto",
+        }}
+      >
         {page === -1 ? (
           <RiskLocusView
             loci={loci || []}
-            onLocusClick={navigateBrowser}
             disease={disease || ""}
+            onLocusClick={(region) => {
+              if (!region.chromosome) return;
+              setSelectedBrowserRegion({
+                disease,
+                region: {
+                  chromosome: region.chromosome,
+                  start: region.start,
+                  end: region.end,
+                },
+              });
+              setPage(3);
+            }}
           />
         ) : page === 0 && gassoc && gassoc.length > 0 ? (
           <GeneAssociations disease={disease || ""} data={gassoc} />
@@ -532,13 +525,14 @@ const DiseaseTraitDetails: React.FC = () => {
             }
           />
         ) : page === 2 &&
+          locusCoordinates &&
           gwasIntersectingSnpWithCcresData &&
           adultgwasIntersectingSnpWithBcresData &&
           fetalgwasIntersectingSnpWithBcresData &&
           gwasIntersectingSnpWithCcresData.gwasintersectingSnpsWithCcreQuery
             .length > 0 ? (
           <DiseaseIntersectingSnpsWithccres
-            coordinates={browserCoordinates}
+            coordinates={locusCoordinates}
             disease={disease || ""}
             ccredata={
               gwasIntersectingSnpWithCcresData.gwasintersectingSnpsWithCcreQuery
@@ -550,46 +544,28 @@ const DiseaseTraitDetails: React.FC = () => {
               fetalgwasIntersectingSnpWithBcresData.gwasintersectingSnpsWithBcreQuery
             }
           />
-        ) : page === 3 ? (
-          <>
-            {gwasLocusSNPs &&
-              gwasLocusSNPs.coordinates.chromosome ===
-                browserCoordinates.chromosome &&
-              gwasLocusSNPs.coordinates.start === browserCoordinates.start &&
-              gwasLocusSNPs.coordinates.end === browserCoordinates.end && (
-                <>
-                  <Typography
-                    alignSelf={"flex-start"}
-                    type={"body"}
-                    size={"small"}
-                  >
-                    {gwasLocusSNPs.SNPCount} significant SNP
-                    {gwasLocusSNPs.SNPCount !== 1 ? "s" : ""} at locus{" "}
-                    {gwasLocusSNPs.coordinates.chromosome +
-                      ":" +
-                      gwasLocusSNPs.coordinates.start.toLocaleString() +
-                      "-" +
-                      gwasLocusSNPs.coordinates.end.toLocaleString()}
-                    . Lowest <i>P</i> at this locus:{" "}
-                    {toScientificNotation(gwasLocusSNPs.minimump, 2)}
-                  </Typography>
-                  <Divider
-                    sx={{ width: "100%", marginTop: "1rem !important" }}
-                  />
-                </>
-              )}
-            <BrowserView
-              browserStore={browserStore}
-              trackStore={trackStore}
-              dataStore={dataStore}
-            />
-          </>
-        ) : page === 4 &&
+        ) : page === 3 ? null : page === 4 &&
           significantSNPs &&
           significantSNPs.length > 0 &&
           0 > 1 ? (
           // Unused, can I remove?
-          <SignifcantSNPs trait={trait} onSNPClick={navigateBrowser} />
+          <SignifcantSNPs trait={trait} />
+        ) : null}
+        {browserCoordinates ? (
+          <DiseaseTraitBrowserPanel
+            key={disease}
+            gwas={
+              disease && FULLSUMSTAT_URL_MAP[disease]
+                ? {
+                    url: FULLSUMSTAT_URL_MAP[disease],
+                    title: diseaseLabel || disease,
+                  }
+                : undefined
+            }
+            region={browserCoordinates}
+            cytobandMarkers={riskLocusMarkers}
+            visible={page === 3}
+          />
         ) : null}
       </Grid>
     </Grid>
