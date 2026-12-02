@@ -694,7 +694,7 @@ const AssociatedxQTL: React.FC<any> = (props) => {
                   };
                 })}
                 getRowId={(row) => row.id}
-                divHeight={{ maxHeight: 750 }}
+                divHeight={{ height: 750, maxHeight: 750 }}
                 emptyTableFallback="No eQTLs found"
               />
               <Typography variant="caption">
@@ -714,7 +714,7 @@ const AssociatedxQTL: React.FC<any> = (props) => {
                 columns={deconqtlColumns}
                 rows={eqtlData.deconqtlsQuery}
                 getRowId={(row) => `${row.snpid}-${row.celltype}`}
-                divHeight={{ maxHeight: 750 }}
+                divHeight={{ height: 750, maxHeight: 750 }}
                 emptyTableFallback="No decon-eQTLs found"
               />
             </>

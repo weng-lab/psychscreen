@@ -322,7 +322,7 @@ const EGeneTable: React.FC<{ genes: EGene[]; snp: string }> = (props) => {
             rows={deconqtlData}
             columns={deconqtlColumns}
             getRowId={(row) => `${row.geneid}-${row.celltype}`}
-            divHeight={{ maxHeight: 750 }}
+            divHeight={{ height: 750,maxHeight: 750 }}
             emptyTableFallback="No decon-eQTLs found"
           />
         </>
