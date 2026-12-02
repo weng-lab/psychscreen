@@ -29,7 +29,7 @@ const FooterPanel = () => {
             of the human brain.
           </Typography>
           <Typography variant="body2" mb={1}>
-            {"Copyright Â© "}
+            {"Copyright © "}
             <MuiLink color="inherit" href="https://www.umassmed.edu/wenglab/">
               Weng Lab
             </MuiLink>

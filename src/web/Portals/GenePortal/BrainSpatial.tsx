@@ -158,7 +158,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                     <>
                       Maynard <i>et al</i>. Transcriptome-scale spatial gene
                       expression in the human dorsolateral prefrontal cortex.{" "}
-                      <i>Nature Neuroscience</i> <b>24</b>, 425â€“436 (2021).
+                      <i>Nature Neuroscience</i> <b>24</b>, 425-436 (2021).
                       (doi:{" "}
                       <Link
                         href="https://doi.org/10.1038/s41593-020-00787-0"
@@ -220,7 +220,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                       Thompson <i>et al</i>. An integrated single-nucleus and
                       spatial transcriptomics atlas reveals the molecular
                       landscape of the human hippocampus.{" "}
-                      <i>Nature Neuroscience</i> <b>28</b>, 1990â€“2004 (2025).
+                      <i>Nature Neuroscience</i> <b>28</b>, 1990–2004 (2025).
                       (doi:{" "}
                       <Link
                         href="https://doi.org/10.1038/s41593-025-02022-0"
@@ -254,7 +254,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                     <>
                       Keller <i>et al</i>. Vitessce: integrative visualization
                       of multimodal and spatially resolved single-cell data.{" "}
-                      <i>Nature Methods</i> <b>22</b>, 63â€“67 (2025). (doi:{" "}
+                      <i>Nature Methods</i> <b>22</b>, 63–67 (2025). (doi:{" "}
                       <Link
                         href="https://doi.org/10.1038/s41592-024-02436-x"
                         target="_blank"
@@ -274,7 +274,7 @@ export const BrainSpatial: React.FC<SpatialProps> = ({ gene }) => {
                     <>
                       Manz <i>et al</i>. Viv: multiscale visualization of
                       high-resolution multiplexed bioimaging data on the web.{" "}
-                      <i>Nature Methods</i> <b>19</b>, 1569â€“1576 (2022). (doi:{" "}
+                      <i>Nature Methods</i> <b>19</b>, 1569–1576 (2022). (doi:{" "}
                       <Link
                         href="https://doi.org/10.1038/s41592-022-01482-7"
                         target="_blank"
