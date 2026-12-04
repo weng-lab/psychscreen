@@ -5,3 +5,4 @@ out/
 build/
 .env*.local
 .yalc
+/.yarn/install-state.gz
