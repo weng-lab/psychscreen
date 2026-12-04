@@ -1,5 +1,5 @@
+import GeneBrowserPanel from "../../../genome-browser/GeneBrowserPanel";
 import {
-  GenomeBrowserView,
   BROWSER_PAGE_MAX_WIDTH,
   PORTAL_CONTENT_MAX_WIDTH,
   SINGLE_CELL_GENE_DEFAULT_TRACK_IDS,
@@ -7,9 +7,7 @@ import {
 } from "../../../genome-browser";
 import {
   useState,
-  useEffect,
   useMemo,
-  useRef,
   type SyntheticEvent,
 } from "react";
 import { useParams } from "react-router-dom";
@@ -36,40 +34,6 @@ type GeneCoordinatesQueryResponse = {
     coordinates: GenomicRegion;
   }>;
 };
-
-function SingleCellGeneBrowserPanel({
-  region,
-  visible,
-}: {
-  region: GenomicRegion;
-  visible: boolean;
-}) {
-  const [session] = useState(() => createSingleCellGeneBrowserSession(region));
-  const previousRegionRef = useRef(region);
-
-  useEffect(() => {
-    const previous = previousRegionRef.current;
-    if (
-      previous.chromosome === region.chromosome &&
-      previous.start === region.start &&
-      previous.end === region.end
-    )
-      return;
-
-    previousRegionRef.current = region;
-    session.setRegion(region);
-  }, [region, session]);
-
-  return (
-    <Box sx={{ display: visible ? "block" : "none" }}>
-      <GenomeBrowserView
-        browserStore={session.browserStore}
-        trackStore={session.trackStore}
-        defaultTrackIds={SINGLE_CELL_GENE_DEFAULT_TRACK_IDS}
-      />
-    </Box>
-  );
-}
 
 const GENE_COORDS_QUERY = gql`
   query ($assembly: String!, $name_prefix: [String!]) {
@@ -173,12 +137,13 @@ export const SingleCellGeneDetails = (props: GridProps) => {
               />
             </Box>
           )}
-          {geneBrowserRegion ? (
-            <SingleCellGeneBrowserPanel
-              region={geneBrowserRegion}
-              visible={tabIndex === 1}
-            />
-          ) : tabIndex === 1 ? (
+          <GeneBrowserPanel
+            region={geneBrowserRegion}
+            visible={tabIndex === 1}
+            createSession={createSingleCellGeneBrowserSession}
+            defaultTrackIds={SINGLE_CELL_GENE_DEFAULT_TRACK_IDS}
+          />
+          {!geneBrowserRegion && tabIndex === 1 ? (
             geneCoordsLoading ? (
               <Box display="flex" justifyContent="center" p={4}>
                 <CircularProgress />

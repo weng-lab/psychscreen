@@ -1,11 +1,11 @@
+import GeneBrowserPanel from "../../../genome-browser/GeneBrowserPanel";
 import {
-  GenomeBrowserView,
   BROWSER_PAGE_MAX_WIDTH,
   PORTAL_CONTENT_MAX_WIDTH,
   GENE_PORTAL_DEFAULT_TRACK_IDS,
   createGenePortalBrowserSession,
 } from "../../../genome-browser";
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { useParams, useLocation } from "react-router-dom";
 
 import {
@@ -54,42 +54,6 @@ type GeneLocationState = {
   geneid?: string;
   tabind?: number;
 };
-
-function GeneBrowserPanel({
-  region,
-  visible,
-}: {
-  region: GenomicRegion;
-  visible: boolean;
-}) {
-  // Keep one browser session mounted so switching tabs does not recreate stores.
-  const [session] = useState(() => createGenePortalBrowserSession(region));
-  const previousRegionRef = useRef(region);
-
-  useEffect(() => {
-    const previous = previousRegionRef.current;
-    if (
-      previous.chromosome === region.chromosome &&
-      previous.start === region.start &&
-      previous.end === region.end
-    )
-      return;
-
-    previousRegionRef.current = region;
-    // The session captures its initial region; route changes update the store explicitly.
-    session.setRegion(region);
-  }, [region, session]);
-
-  return (
-    <Box sx={{ display: visible ? "block" : "none" }}>
-      <GenomeBrowserView
-        browserStore={session.browserStore}
-        trackStore={session.trackStore}
-        defaultTrackIds={GENE_PORTAL_DEFAULT_TRACK_IDS}
-      />
-    </Box>
-  );
-}
 
 const GTEX_GENES_QUERY = gql`
   query gtexgenes($gene_id: [String]!) {
@@ -290,12 +254,13 @@ const GeneDetails: React.FC = () => {
             mx: "auto",
           }}
         >
-          {geneBrowserRegion ? (
-            <GeneBrowserPanel
-              region={geneBrowserRegion}
-              visible={tabIndex === 0}
-            />
-          ) : tabIndex === 0 ? (
+          <GeneBrowserPanel
+            region={geneBrowserRegion}
+            visible={tabIndex === 0}
+            createSession={createGenePortalBrowserSession}
+            defaultTrackIds={GENE_PORTAL_DEFAULT_TRACK_IDS}
+          />
+          {!geneBrowserRegion && tabIndex === 0 ? (
             geneCoordsLoading ? (
               <Box display="flex" justifyContent="center" p={4}>
                 <CircularProgress />
